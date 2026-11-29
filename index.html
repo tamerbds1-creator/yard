@@ -25,7 +25,9 @@
   <!-- SheetJS (XLSX) for Excel Export -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <meta name="theme-color" content="#0A0A0C" />
-  <link rel="manifest" href="/manifest.json" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -259,6 +261,12 @@
           <span class="text-zinc-600">|</span>
           <span id="header-loc-text" class="text-[#FFC107] font-black">بكر • B1</span>
           <i class="fa-solid fa-sliders text-zinc-400 mr-0.5"></i>
+        </button>
+
+        <!-- PWA Install Button (يظهر بس لو التثبيت متاح) -->
+        <button onclick="installApp()" id="install-btn" title="تثبيت التطبيق" class="hidden px-3 py-2 rounded-xl border border-[#FFC107]/50 bg-[#FFC107]/10 text-[#FFC107] hover:opacity-90 transition items-center gap-1.5 text-xs font-extrabold">
+          <i class="fa-solid fa-download"></i>
+          <span class="hidden sm:inline">تثبيت</span>
         </button>
 
         <!-- Cloud Sync Button -->
@@ -1892,10 +1900,81 @@
         .replace(/'/g, '&#039;');
     }
 
+    // ===================== PWA: Service Worker + Install =====================
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
+        navigator.serviceWorker.register('sw.js').catch((err) => console.warn('SW failed', err));
       });
+    }
+
+    let deferredInstallPrompt = null;
+    const installBtn = document.getElementById('install-btn');
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+                  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    function showInstallBtn() {
+      if (isStandalone || !installBtn) return;
+      installBtn.classList.remove('hidden');
+      installBtn.classList.add('flex');
+    }
+    function hideInstallBtn() {
+      if (!installBtn) return;
+      installBtn.classList.add('hidden');
+      installBtn.classList.remove('flex');
+    }
+
+    // أندرويد / كروم / إيدج: المتصفح بيدينا فرصة التثبيت
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      showInstallBtn();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      hideInstallBtn();
+    });
+
+    // آيفون: مفيش زرار تثبيت تلقائي، فبنظهر الزرار ونشرح الخطوات
+    if (isIOS && !isStandalone) showInstallBtn();
+
+    async function installApp() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        if (outcome === 'accepted') hideInstallBtn();
+        return;
+      }
+      if (isIOS) {
+        showIOSInstallHelp();
+        return;
+      }
+      alert('لتثبيت التطبيق: افتح قائمة المتصفح (⋮) واختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".');
+    }
+
+    function showIOSInstallHelp() {
+      if (document.getElementById('ios-install-sheet')) return;
+      const sheet = document.createElement('div');
+      sheet.id = 'ios-install-sheet';
+      sheet.className = 'fixed inset-0 z-[60] bg-black/70 flex items-end justify-center p-4';
+      sheet.innerHTML = `
+        <div class="w-full max-w-md bg-[#141418] border border-[#24242B] rounded-2xl p-5 text-white mb-4">
+          <div class="flex items-center justify-between mb-4">
+            <span class="font-black text-lg">تثبيت YARD على الآيفون</span>
+            <button id="ios-install-close" class="w-8 h-8 rounded-lg bg-zinc-800 text-zinc-300"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <ol class="space-y-3 text-sm text-zinc-300">
+            <li class="flex items-center gap-3"><span class="w-7 h-7 rounded-full bg-[#FFC107] text-black font-black flex items-center justify-center">1</span>افتح الصفحة من <b class="text-white">Safari</b></li>
+            <li class="flex items-center gap-3"><span class="w-7 h-7 rounded-full bg-[#FFC107] text-black font-black flex items-center justify-center">2</span>اضغط زرار المشاركة <i class="fa-solid fa-arrow-up-from-bracket text-[#FFC107]"></i></li>
+            <li class="flex items-center gap-3"><span class="w-7 h-7 rounded-full bg-[#FFC107] text-black font-black flex items-center justify-center">3</span>اختر <b class="text-white">"إضافة إلى الشاشة الرئيسية"</b> <i class="fa-regular fa-square-plus text-[#FFC107]"></i></li>
+          </ol>
+        </div>`;
+      document.body.appendChild(sheet);
+      const close = () => sheet.remove();
+      sheet.addEventListener('click', (e) => { if (e.target === sheet) close(); });
+      document.getElementById('ios-install-close').addEventListener('click', close);
     }
   </script>
 </body>

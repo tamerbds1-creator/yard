@@ -1,23 +1,19 @@
 {
-  "name": "YARD - نظام إدارة مخزون النحاس",
+  "name": "YARD | نظام إدارة مخزون النحاس",
   "short_name": "YARD",
-  "start_url": "/",
-  "scope": "/",
+  "description": "إدارة مخزون بكر وأعواد النحاس مع المسح بالـ QR والمزامنة السحابية",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0A0A0C",
-  "theme_color": "#FFC107",
+  "theme_color": "#0A0A0C",
   "icons": [
-    {
-      "src": "https://cdn-icons-png.flaticon.com/512/3659/3659898.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "https://cdn-icons-png.flaticon.com/512/3659/3659898.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
