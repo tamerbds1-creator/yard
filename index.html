@@ -328,9 +328,6 @@
 
             <!-- أدوات الكاميرا (فلاش / زووم) — تظهر أثناء التصوير -->
             <div id="cam-tools" class="hidden absolute bottom-3 left-3 right-3 z-20 flex items-center gap-2 bg-black/60 backdrop-blur rounded-2xl p-2">
-              <button type="button" id="btn-snap" onclick="snapFullRes()" class="hidden h-10 px-3 shrink-0 rounded-xl bg-[#FFC107] text-black font-extrabold text-xs flex items-center gap-1.5" title="التقاط بدقة الكاميرا الكاملة">
-                <i class="fa-solid fa-camera"></i><span>التقاط</span>
-              </button>
               <button type="button" id="btn-torch" onclick="toggleTorch()" class="hidden w-10 h-10 shrink-0 rounded-xl bg-zinc-800 text-white flex items-center justify-center" title="الفلاش">
                 <i class="fa-solid fa-bolt"></i>
               </button>
@@ -1226,6 +1223,44 @@
       return { reelNo: text, size: '', weight: '', lot: '', dateStr: '' };
     }
 
+    // ===================== اكتشاف تلقائي للـ QR =====================
+    // طريقتين شغالين مع بعض: قارئ المكتبة + محرك أندرويد الأصلي على الصورة كاملة
+    let scanHandled = false;
+    let nativeLoopTimer = null;
+
+    function onQrDetected(decodedText) {
+      if (scanHandled || !decodedText) return;
+      scanHandled = true;
+      if (navigator.vibrate) navigator.vibrate(80);
+      const parsed = parseQrPayload(decodedText);
+      stopCamera();
+      openScanConfirmModal(parsed.reelNo, parsed.size, parsed.weight, parsed.lot, parsed.dateStr);
+    }
+
+    async function startNativeDetectLoop() {
+      if (!('BarcodeDetector' in window)) return;
+      let detector;
+      try {
+        const formats = await BarcodeDetector.getSupportedFormats();
+        if (!formats.includes('qr_code')) return;
+        detector = new BarcodeDetector({ formats: ['qr_code'] });
+      } catch { return; }
+
+      const tick = async () => {
+        if (!isCameraRunning || scanHandled) return;
+        const video = document.querySelector('#yard-qr-reader video');
+        if (video && video.readyState >= 2) {
+          try {
+            // بيحلل الفريم كامل بدقته الحقيقية — مش بس جزء المربع
+            const codes = await detector.detect(video);
+            if (codes.length && codes[0].rawValue) { onQrDetected(codes[0].rawValue); return; }
+          } catch {}
+        }
+        nativeLoopTimer = setTimeout(tick, 120);
+      };
+      tick();
+    }
+
     async function startCamera() {
       if (isCameraRunning) return;
       try {
@@ -1245,9 +1280,9 @@
             // دقة عالية (Full HD) بدل الدقة الافتراضية الضعيفة
             videoConstraints: {
               facingMode: { ideal: 'environment' },
-              // أعلى دقة فيديو يسمح بيها المتصفح (لحد 4K)
-              width: { ideal: 3840 },
-              height: { ideal: 2160 },
+              // مع المحرك الأصلي (أندرويد) دقة عالية لحد 4K، ومن غيره Full HD علشان القراءة متبقاش بطيئة
+              width: { ideal: ('BarcodeDetector' in window) ? 3840 : 1920 },
+              height: { ideal: ('BarcodeDetector' in window) ? 2160 : 1080 },
               advanced: [{ focusMode: 'continuous' }]
             },
             qrbox: (viewfinderWidth, viewfinderHeight) => {
@@ -1258,18 +1293,16 @@
             // طولي على الموبايل (الشاشة أطول)، عرضي على الكمبيوتر
             aspectRatio: window.innerWidth < 768 ? 0.75 : 1.333333
           },
-          (decodedText) => {
-            const parsed = parseQrPayload(decodedText);
-            stopCamera();
-            openScanConfirmModal(parsed.reelNo, parsed.size, parsed.weight, parsed.lot, parsed.dateStr);
-          },
+          (decodedText) => onQrDetected(decodedText),
           () => {}
         );
 
         isCameraRunning = true;
+        scanHandled = false;
         document.getElementById('btn-start-cam').classList.add('hidden');
         document.getElementById('btn-stop-cam').classList.remove('hidden');
         setupCameraTools();
+        startNativeDetectLoop();
       } catch (err) {
         document.getElementById('camera-placeholder').classList.remove('hidden');
         showToast('تعذر تشغيل الكاميرا. تأكد من منح صلاحية الكاميرا للمتصفح.', 'error');
@@ -1284,6 +1317,7 @@
         } catch {}
       }
       isCameraRunning = false;
+      clearTimeout(nativeLoopTimer);
       torchOn = false;
       document.getElementById('cam-tools').classList.add('hidden');
       document.getElementById('camera-placeholder').classList.remove('hidden');
@@ -1318,34 +1352,7 @@
         slider.value = startZoom;
         setZoom(startZoom);
       }
-      const canSnap = 'ImageCapture' in window;
-      document.getElementById('btn-snap').classList.toggle('hidden', !canSnap);
-      document.getElementById('cam-tools').classList.toggle('hidden', !caps.torch && !caps.zoom && !canSnap);
-    }
-
-    // التقاط صورة ثابتة بأعلى دقة للحساس (مش دقة الفيديو) من نفس الكاميرا الشغالة
-    async function snapFullRes() {
-      if (!html5QrCode || !isCameraRunning || !('ImageCapture' in window)) return;
-      try {
-        const video = document.querySelector('#yard-qr-reader video');
-        const track = video && video.srcObject && video.srcObject.getVideoTracks()[0];
-        if (!track) throw new Error('no track');
-        const ic = new ImageCapture(track);
-        let opts = {};
-        try {
-          const pc = await ic.getPhotoCapabilities();
-          if (pc.imageWidth && pc.imageHeight) opts = { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max };
-          if (torchOn && pc.fillLightMode && pc.fillLightMode.includes('flash')) opts.fillLightMode = 'flash';
-        } catch {}
-        showToast('جاري الالتقاط والتحليل...', 'info');
-        const blob = await ic.takePhoto(opts);
-        const decodedText = await decodeImageBlob(blob);
-        const parsed = parseQrPayload(decodedText);
-        stopCamera();
-        openScanConfirmModal(parsed.reelNo, parsed.size, parsed.weight, parsed.lot, parsed.dateStr);
-      } catch {
-        showToast('لم يتم التعرف على الكود من الصورة. جرّب تاني أو قرّب بالزووم.', 'error');
-      }
+      document.getElementById('cam-tools').classList.toggle('hidden', !caps.torch && !caps.zoom);
     }
 
     // صور 16/64 ميجا تقيلة جداً على القارئ، فبنصغرها لحجم مناسب للـ QR من غير ما نخسر وضوح
