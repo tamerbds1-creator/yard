@@ -328,6 +328,9 @@
 
             <!-- أدوات الكاميرا (فلاش / زووم) — تظهر أثناء التصوير -->
             <div id="cam-tools" class="hidden absolute bottom-3 left-3 right-3 z-20 flex items-center gap-2 bg-black/60 backdrop-blur rounded-2xl p-2">
+              <button type="button" id="btn-snap" onclick="snapFullRes()" class="hidden h-10 px-3 shrink-0 rounded-xl bg-[#FFC107] text-black font-extrabold text-xs flex items-center gap-1.5" title="التقاط بدقة الكاميرا الكاملة">
+                <i class="fa-solid fa-camera"></i><span>التقاط</span>
+              </button>
               <button type="button" id="btn-torch" onclick="toggleTorch()" class="hidden w-10 h-10 shrink-0 rounded-xl bg-zinc-800 text-white flex items-center justify-center" title="الفلاش">
                 <i class="fa-solid fa-bolt"></i>
               </button>
@@ -1242,8 +1245,9 @@
             // دقة عالية (Full HD) بدل الدقة الافتراضية الضعيفة
             videoConstraints: {
               facingMode: { ideal: 'environment' },
-              width: { ideal: 1920 },
-              height: { ideal: 1080 },
+              // أعلى دقة فيديو يسمح بيها المتصفح (لحد 4K)
+              width: { ideal: 3840 },
+              height: { ideal: 2160 },
               advanced: [{ focusMode: 'continuous' }]
             },
             qrbox: (viewfinderWidth, viewfinderHeight) => {
@@ -1314,7 +1318,64 @@
         slider.value = startZoom;
         setZoom(startZoom);
       }
-      document.getElementById('cam-tools').classList.toggle('hidden', !caps.torch && !caps.zoom);
+      const canSnap = 'ImageCapture' in window;
+      document.getElementById('btn-snap').classList.toggle('hidden', !canSnap);
+      document.getElementById('cam-tools').classList.toggle('hidden', !caps.torch && !caps.zoom && !canSnap);
+    }
+
+    // التقاط صورة ثابتة بأعلى دقة للحساس (مش دقة الفيديو) من نفس الكاميرا الشغالة
+    async function snapFullRes() {
+      if (!html5QrCode || !isCameraRunning || !('ImageCapture' in window)) return;
+      try {
+        const video = document.querySelector('#yard-qr-reader video');
+        const track = video && video.srcObject && video.srcObject.getVideoTracks()[0];
+        if (!track) throw new Error('no track');
+        const ic = new ImageCapture(track);
+        let opts = {};
+        try {
+          const pc = await ic.getPhotoCapabilities();
+          if (pc.imageWidth && pc.imageHeight) opts = { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max };
+          if (torchOn && pc.fillLightMode && pc.fillLightMode.includes('flash')) opts.fillLightMode = 'flash';
+        } catch {}
+        showToast('جاري الالتقاط والتحليل...', 'info');
+        const blob = await ic.takePhoto(opts);
+        const decodedText = await decodeImageBlob(blob);
+        const parsed = parseQrPayload(decodedText);
+        stopCamera();
+        openScanConfirmModal(parsed.reelNo, parsed.size, parsed.weight, parsed.lot, parsed.dateStr);
+      } catch {
+        showToast('لم يتم التعرف على الكود من الصورة. جرّب تاني أو قرّب بالزووم.', 'error');
+      }
+    }
+
+    // صور 16/64 ميجا تقيلة جداً على القارئ، فبنصغرها لحجم مناسب للـ QR من غير ما نخسر وضوح
+    // وبنجرب أكتر من حجم لأن الملصق ممكن يكون صغير في الصورة
+    async function decodeImageBlob(blob) {
+      const bmp = await createImageBitmap(blob);
+      const sizes = [2400, 3600, 1600];
+      let lastErr;
+      for (const maxSide of sizes) {
+        const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(bmp.width * scale);
+        canvas.height = Math.round(bmp.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        const small = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.95));
+        try {
+          const scanner = new Html5Qrcode('yard-qr-file', {
+            formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+            experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+            verbose: false
+          });
+          const text = await scanner.scanFile(new File([small], 'snap.jpg', { type: 'image/jpeg' }), false);
+          scanner.clear();
+          return text;
+        } catch (e) { lastErr = e; }
+        if (scale === 1) break;
+      }
+      throw lastErr || new Error('not found');
     }
 
     function setZoom(v) {
@@ -1341,13 +1402,8 @@
       if (!file) return;
       if (isCameraRunning) await stopCamera();
       try {
-        const fileScanner = new Html5Qrcode('yard-qr-file', {
-          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-          experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-          verbose: false
-        });
-        const decodedText = await fileScanner.scanFile(file, false);
-        fileScanner.clear();
+        showToast('جاري تحليل الصورة...', 'info');
+        const decodedText = await decodeImageBlob(file);
         const parsed = parseQrPayload(decodedText);
         openScanConfirmModal(parsed.reelNo, parsed.size, parsed.weight, parsed.lot, parsed.dateStr);
       } catch {

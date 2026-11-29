@@ -1,5 +1,5 @@
 // YARD Service Worker — يخلي التطبيق يتثبت ويفتح حتى لو النت ضعيف
-const CACHE = 'yard-v3';
+const CACHE = 'yard-v4';
 const CORE = [
   './',
   './index.html',
