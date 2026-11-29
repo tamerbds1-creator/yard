@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>YARD | نظام إدارة مخزون النحاس السحابي</title>
-<link rel="manifest" href="/manifest.json" />
+
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
 
@@ -25,28 +25,11 @@
   <!-- SheetJS (XLSX) for Excel Export -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <meta name="theme-color" content="#0A0A0C" />
-  <script>
-    const manifestData = {
-      name: "YARD - نظام إدارة مخزون النحاس",
-      short_name: "YARD",
-      start_url: "./",
-      display: "standalone",
-      background_color: "#0A0A0C",
-      theme_color: "#FFC107",
-      icons: [
-        {
-          src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23141418'/%3E%3Ccircle cx='50' cy='50' r='30' fill='none' stroke='%23FFC107' stroke-width='8'/%3E%3Ccircle cx='50' cy='50' r='9' fill='%23FFC107'/%3E%3C/svg%3E",
-          sizes: "192x192 512x512",
-          type: "image/svg+xml"
-        }
-      ]
-    };
-    const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: "application/manifest+json" });
-    const manifestLink = document.createElement("link");
-    manifestLink.rel = "manifest";
-    manifestLink.href = URL.createObjectURL(manifestBlob);
-    document.head.appendChild(manifestLink);
-  </script>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="YARD" />
 
   <script>
     tailwind.config = {
@@ -1181,7 +1164,6 @@
         }
       } catch {}
 
-      // Format: Material Type :01010106      Reel No:3      Weight :1470Date:11/27/2026 - 00:12:56
       const normalized = raw.replace(/\s+/g, ' ').trim();
       const hasLabeledFields = /Material\s*Type\s*:|Reel\s*No\s*:|Weight\s*:|Date\s*:/i.test(normalized);
 
@@ -1912,23 +1894,9 @@
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        const swCode = `
-          self.addEventListener('install', e => self.skipWaiting());
-          self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-          self.addEventListener('fetch', event => {
-            event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
-          });
-        `;
-        const swBlob = new Blob([swCode], { type: 'application/javascript' });
-        navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
       });
     }
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  });
-}
   </script>
-
 </body>
 </html>
