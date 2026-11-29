@@ -1,0 +1,1934 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>YARD | نظام إدارة مخزون النحاس السحابي</title>
+<link rel="manifest" href="/manifest.json" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Cairo & Tajawal -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Font Awesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Supabase JS v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- HTML5-QRCode Scanner -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <!-- SheetJS (XLSX) for Excel Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <meta name="theme-color" content="#0A0A0C" />
+  <script>
+    const manifestData = {
+      name: "YARD - نظام إدارة مخزون النحاس",
+      short_name: "YARD",
+      start_url: "./",
+      display: "standalone",
+      background_color: "#0A0A0C",
+      theme_color: "#FFC107",
+      icons: [
+        {
+          src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23141418'/%3E%3Ccircle cx='50' cy='50' r='30' fill='none' stroke='%23FFC107' stroke-width='8'/%3E%3Ccircle cx='50' cy='50' r='9' fill='%23FFC107'/%3E%3C/svg%3E",
+          sizes: "192x192 512x512",
+          type: "image/svg+xml"
+        }
+      ]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: "application/manifest+json" });
+    const manifestLink = document.createElement("link");
+    manifestLink.rel = "manifest";
+    manifestLink.href = URL.createObjectURL(manifestBlob);
+    document.head.appendChild(manifestLink);
+  </script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'Tajawal', 'sans-serif'],
+          },
+          colors: {
+            yard: {
+              bg: '#0A0A0C',
+              card: '#141418',
+              border: '#24242B',
+              yellow: '#FFC107',
+              green: '#00E676',
+              red: '#EF5350',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Cairo', 'Tajawal', sans-serif;
+      background-color: #0A0A0C;
+      color: #F4F4F6;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0A0A0C;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2C2C35;
+      border-radius: 9999px;
+    }
+
+    /* QR Reader Video Fit */
+    #yard-qr-reader,
+    #yard-qr-reader video {
+      min-height: 400px !important;
+      height: 100% !important;
+      width: 100% !important;
+      border-radius: 1rem !important;
+      object-fit: cover !important;
+    }
+    #yard-qr-reader__dashboard_section_csr button {
+      background-color: #FFC107 !important;
+      color: #000000 !important;
+      font-weight: 800 !important;
+      border-radius: 0.75rem !important;
+      padding: 6px 14px !important;
+      font-family: 'Cairo', sans-serif !important;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 25px rgba(255, 193, 7, 0.25); }
+      50% { box-shadow: 0 0 50px rgba(255, 193, 7, 0.55); }
+    }
+    .splash-glow {
+      animation: pulseGlow 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0A0A0C] text-zinc-100 flex flex-col select-none">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 left-4 right-4 md:left-auto md:right-6 md:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ======================================================================= -->
+  <!-- 1. SPLASH SCREEN                                                        -->
+  <!-- ======================================================================= -->
+  <section id="screen-splash" class="fixed inset-0 z-50 bg-[#0A0A0C] flex flex-col items-center justify-center p-6 text-center">
+    <div class="w-80 h-80 rounded-full bg-[#FFC107]/10 blur-3xl absolute pointer-events-none"></div>
+    <div class="relative z-10 flex flex-col items-center">
+      <div class="w-24 h-24 rounded-3xl bg-[#141418] border-2 border-[#FFC107] flex items-center justify-center mb-6 splash-glow">
+        <i class="fa-solid fa-compact-disc text-5xl text-[#FFC107]"></i>
+      </div>
+      <h1 class="text-5xl font-black tracking-widest text-white">YARD</h1>
+      <p class="text-[#FFC107] font-bold text-base mt-2">نظام إدارة مخزون بكر النحاس السحابي</p>
+      <p class="text-zinc-500 text-xs mt-1">متوافق مع تطبيق الأندرويد • Supabase Cloud</p>
+
+      <div class="mt-10 flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#FFC107] animate-bounce"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-[#FFC107] animate-bounce [animation-delay:150ms]"></span>
+        <span class="w-2.5 h-2.5 rounded-full bg-[#FFC107] animate-bounce [animation-delay:300ms]"></span>
+      </div>
+
+      <button onclick="goToSelectionScreen()" class="mt-8 text-xs text-zinc-400 hover:text-[#FFC107] underline transition">
+        تخطي والدخول الآن
+      </button>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- 2. SELECTION FLOW SCREEN (نوع الحركة + الفئة + الموقع)                  -->
+  <!-- ======================================================================= -->
+  <section id="screen-selection" class="hidden min-h-screen bg-[#0A0A0C] flex-col justify-between p-4 sm:p-6">
+    <div class="max-w-xl w-full mx-auto space-y-5 my-auto">
+      <div class="text-center space-y-1">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#FFC107]/10 border border-[#FFC107]/30 text-[#FFC107] text-xs font-extrabold mb-1">
+          <i class="fa-solid fa-route"></i>
+          <span>إعداد مسار الجلسة</span>
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-black text-white">حدد نوع الحركة والموقع</h2>
+        <p class="text-xs sm:text-sm text-zinc-400">اختر بيانات العملية قبل البدء بمسح الباركود</p>
+      </div>
+
+      <!-- Step 1: Operation Type (Received vs Issue) -->
+      <div class="bg-[#141418] border border-[#24242B] rounded-3xl p-5 space-y-3">
+        <label class="block text-xs font-extrabold text-zinc-400">1. اختر نوع الحركة (Operation Type)</label>
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" id="btn-op-received" onclick="selectOperation('Received')" class="p-4 rounded-2xl border-2 border-[#00E676] bg-[#00E676]/10 text-white flex flex-col items-center gap-2 transition">
+            <div class="w-11 h-11 rounded-xl bg-[#00E676] text-black flex items-center justify-center text-lg">
+              <i class="fa-solid fa-arrow-down-long"></i>
+            </div>
+            <span class="font-black text-base">وارد (Received)</span>
+            <span class="text-[11px] text-zinc-300">إضافة للمخزون (Validation)</span>
+          </button>
+
+          <button type="button" id="btn-op-issue" onclick="selectOperation('Issue')" class="p-4 rounded-2xl border-2 border-[#24242B] bg-[#0A0A0C] text-zinc-400 flex flex-col items-center gap-2 transition">
+            <div class="w-11 h-11 rounded-xl bg-zinc-800 text-zinc-400 flex items-center justify-center text-lg">
+              <i class="fa-solid fa-arrow-up-long"></i>
+            </div>
+            <span class="font-black text-base">صادر (Issue)</span>
+            <span class="text-[11px] text-zinc-500">صرف من المخزون (Issue)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 2: Category (Reel vs Copper Rod) -->
+      <div class="bg-[#141418] border border-[#24242B] rounded-3xl p-5 space-y-3">
+        <label class="block text-xs font-extrabold text-zinc-400">2. اختر الفئة (Category)</label>
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" id="btn-cat-reel" onclick="selectCategory('Reel')" class="p-4 rounded-2xl border-2 border-[#FFC107] bg-[#FFC107]/10 text-white flex items-center gap-3 transition">
+            <i class="fa-solid fa-compact-disc text-2xl text-[#FFC107]"></i>
+            <div class="text-right">
+              <div class="font-black text-sm">بكر (Reel)</div>
+              <div class="text-[11px] text-zinc-300">يتطلب تحديد موقع</div>
+            </div>
+          </button>
+
+          <button type="button" id="btn-cat-rod" onclick="selectCategory('Copper Rod')" class="p-4 rounded-2xl border-2 border-[#24242B] bg-[#0A0A0C] text-zinc-400 flex items-center gap-3 transition">
+            <i class="fa-solid fa-layer-group text-2xl text-zinc-500"></i>
+            <div class="text-right">
+              <div class="font-black text-sm">قضبان نحاس</div>
+              <div class="text-[11px] text-zinc-500">Copper Rod (بدون موقع)</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 3: Location Selection (Shown only when Reel is selected) -->
+      <div id="selection-location-box" class="bg-[#141418] border border-[#24242B] rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-extrabold text-zinc-400 flex items-center gap-1.5">
+            <i class="fa-solid fa-location-dot text-[#FFC107]"></i>
+            <span>3. اختر المنطقة والموقع الفرعي</span>
+          </label>
+          <span id="selection-loc-badge" class="text-xs font-black text-[#FFC107] bg-[#FFC107]/15 px-2.5 py-1 rounded-lg">
+            المحدد: B1 (سعة 12)
+          </span>
+        </div>
+
+        <!-- Zones A, B, C, D -->
+        <div class="grid grid-cols-4 gap-2" id="zone-buttons-container">
+          <button type="button" onclick="selectZone('A')" data-zone="A" class="zone-btn py-2.5 rounded-xl font-black text-sm border bg-[#0A0A0C] text-zinc-400 border-[#24242B]">منطقة A</button>
+          <button type="button" onclick="selectZone('B')" data-zone="B" class="zone-btn py-2.5 rounded-xl font-black text-sm border bg-[#FFC107] text-black border-[#FFC107]">منطقة B</button>
+          <button type="button" onclick="selectZone('C')" data-zone="C" class="zone-btn py-2.5 rounded-xl font-black text-sm border bg-[#0A0A0C] text-zinc-400 border-[#24242B]">منطقة C</button>
+          <button type="button" onclick="selectZone('D')" data-zone="D" class="zone-btn py-2.5 rounded-xl font-black text-sm border bg-[#0A0A0C] text-zinc-400 border-[#24242B]">منطقة D</button>
+        </div>
+
+        <!-- Sub-locations Grid -->
+        <div id="sublocations-grid" class="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-44 overflow-y-auto p-1"></div>
+      </div>
+
+      <!-- Enter App & Direct Reports Buttons -->
+      <div class="space-y-2.5">
+        <button onclick="enterMainApp()" class="w-full py-4 rounded-2xl bg-[#FFC107] hover:bg-[#ffca28] active:scale-[0.99] text-black font-black text-lg shadow-xl shadow-[#FFC107]/20 transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-qrcode"></i>
+          <span>بدء المسح والعمل</span>
+        </button>
+
+        <button type="button" onclick="openReportsDirectly()" class="w-full py-3.5 rounded-2xl bg-[#141418] hover:bg-[#1c1c22] border border-[#00E676]/40 active:scale-[0.99] text-[#00E676] font-black text-base transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-file-excel"></i>
+          <span>الدخول إلى التقارير</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- 3. MAIN APPLICATION SHELL                                               -->
+  <!-- ======================================================================= -->
+  <div id="screen-main" class="hidden flex-1 flex flex-col pb-24">
+
+    <!-- Sticky Header -->
+    <header class="sticky top-0 z-30 bg-[#0A0A0C]/95 backdrop-blur-md border-b border-[#24242B] px-3 sm:px-5 py-3">
+      <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+        <!-- Brand -->
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-[#FFC107] text-black flex items-center justify-center font-black shadow-md shadow-[#FFC107]/20">
+            <i class="fa-solid fa-compact-disc text-lg"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="font-black text-lg tracking-wider text-white leading-none">YARD</span>
+              <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-zinc-800 text-[#FFC107]">CLOUD</span>
+            </div>
+            <span class="text-[11px] text-zinc-400 hidden sm:inline">إدارة مخزون النحاس</span>
+          </div>
+        </div>
+
+        <!-- Active Operation Pill -->
+        <button onclick="goToSelectionScreen()" title="تغيير المسار" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#141418] border border-[#24242B] hover:border-[#FFC107] transition text-xs">
+          <span id="header-op-dot" class="w-2 h-2 rounded-full bg-[#00E676]"></span>
+          <span id="header-op-text" class="font-extrabold text-white">وارد (Received)</span>
+          <span class="text-zinc-600">|</span>
+          <span id="header-loc-text" class="text-[#FFC107] font-black">بكر • B1</span>
+          <i class="fa-solid fa-sliders text-zinc-400 mr-0.5"></i>
+        </button>
+
+        <!-- Cloud Sync Button -->
+        <button onclick="openCloudModal()" id="header-cloud-btn" class="px-3 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-400 hover:opacity-90 transition flex items-center gap-1.5 text-xs font-extrabold">
+          <i id="header-cloud-icon" class="fa-solid fa-cloud-arrow-up"></i>
+          <span id="header-cloud-label" class="hidden sm:inline">إعداد السحابة</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 pt-5">
+
+      <!-- =================================================================== -->
+      <!-- TAB 1: SCAN SCREEN (المسح)                                          -->
+      <!-- =================================================================== -->
+      <div id="tab-scan" class="space-y-5">
+        <!-- Session Info Banner -->
+        <div class="bg-[#141418] border border-[#24242B] rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div id="scan-banner-icon" class="w-11 h-11 rounded-2xl bg-[#00E676]/15 text-[#00E676] flex items-center justify-center text-lg">
+              <i class="fa-solid fa-arrow-down-long"></i>
+            </div>
+            <div>
+              <div class="text-xs text-zinc-400">الجلسة النشطة حالياً</div>
+              <div id="scan-banner-title" class="font-black text-sm sm:text-base text-white">
+                وارد (Validation) • بكر (موقع B1)
+              </div>
+            </div>
+          </div>
+          <button onclick="goToSelectionScreen()" class="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-extrabold text-[#FFC107] transition">
+            تغيير المسار
+          </button>
+        </div>
+
+        <!-- Camera & Hardware Barcode Scanner Card -->
+        <div class="bg-[#141418] border border-[#24242B] rounded-3xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-black text-base text-white flex items-center gap-2">
+              <i class="fa-solid fa-qrcode text-[#FFC107]"></i>
+              <span>ماسح الباركود (QR / Barcode)</span>
+            </h3>
+            <button type="button" onclick="simulateQrScan()" class="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-[#FFC107]/15 text-[#FFC107] hover:bg-[#FFC107]/25 border border-[#FFC107]/30 flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>
+              <span>محاكاة مسح QR</span>
+            </button>
+          </div>
+
+          <!-- Hardware USB/Bluetooth Scanner Quick Input -->
+          <div class="relative">
+            <input type="text" id="hw-scanner-input" placeholder="للقارئ الخارجي USB/Bluetooth: امسح هنا واضغط Enter..."
+              class="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#0A0A0C] border border-[#24242B] focus:border-[#FFC107] outline-none text-xs sm:text-sm font-mono text-white transition" />
+            <i class="fa-solid fa-barcode absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500"></i>
+          </div>
+
+          <!-- Camera Viewport -->
+          <div id="camera-box" class="relative rounded-2xl overflow-hidden bg-[#0A0A0C] border-2 border-dashed border-zinc-700 min-h-[420px] sm:min-h-[480px] flex flex-col items-center justify-center">
+            <div id="yard-qr-reader" class="w-full"></div>
+
+            <div id="camera-placeholder" class="p-6 text-center space-y-3">
+              <div class="w-16 h-16 rounded-full bg-zinc-900 border border-zinc-800 text-[#FFC107] flex items-center justify-center mx-auto text-2xl">
+                <i class="fa-solid fa-camera"></i>
+              </div>
+              <p class="text-sm font-bold text-zinc-200">وجه الكاميرا نحو ملصق الـ QR على البكرة</p>
+              <p class="text-xs text-zinc-500 max-w-xs mx-auto">
+                يستخرج تلقائياً (رقم البكرة | المقاس | الوزن | التاريخ) ويصنفها في مجلد MDW أو AB
+              </p>
+            </div>
+          </div>
+
+          <!-- Camera Buttons -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button type="button" id="btn-start-cam" onclick="startCamera()" class="sm:col-span-2 py-3.5 px-5 rounded-2xl bg-[#FFC107] hover:bg-[#ffca28] text-black font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#FFC107]/15 transition">
+              <i class="fa-solid fa-video"></i>
+              <span>تشغيل كاميرا المسح</span>
+            </button>
+            <button type="button" id="btn-stop-cam" onclick="stopCamera()" class="hidden sm:col-span-2 py-3.5 px-5 rounded-2xl bg-[#EF5350] hover:bg-red-600 text-white font-black text-sm flex items-center justify-center gap-2 transition">
+              <i class="fa-solid fa-video-slash"></i>
+              <span>إيقاف الكاميرا</span>
+            </button>
+
+            <button type="button" onclick="openScanConfirmModal('', '', '', '', '')" class="py-3.5 px-4 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition">
+              <i class="fa-solid fa-plus-circle text-[#FFC107]"></i>
+              <span>إدخال يدوي</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Recent Scans Feed -->
+        <div class="bg-[#141418] border border-[#24242B] rounded-3xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-extrabold text-zinc-400">آخر العمليات المسجلة</h4>
+            <button onclick="fetchCloudRecords()" class="text-xs text-[#FFC107] hover:underline flex items-center gap-1">
+              <i id="sync-spin-icon" class="fa-solid fa-rotate"></i>
+              <span>تحديث البيانات</span>
+            </button>
+          </div>
+          <div id="recent-scans-list" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- TAB 2: REPORTS SCREEN (التقارير)                                    -->
+      <!-- =================================================================== -->
+      <div id="tab-reports" class="hidden space-y-4">
+        <div class="bg-[#141418] border border-[#24242B] rounded-3xl p-4 space-y-3">
+          <!-- Search Bar -->
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass text-zinc-400 absolute right-3.5 top-1/2 -translate-y-1/2 text-sm"></i>
+            <input type="text" id="report-search" oninput="renderReports()" placeholder="ابحث برقم البكرة، المقاس، Lot، التاريخ، أو الموقع..."
+              class="w-full pr-10 pl-4 py-2.5 rounded-2xl bg-[#0A0A0C] border border-[#24242B] focus:border-[#FFC107] outline-none text-sm text-white" />
+          </div>
+
+          <!-- Quick Filter Chips -->
+          <div class="flex flex-wrap items-center gap-2" id="report-filter-chips">
+            <button onclick="setReportFilter('ALL')" data-filter="ALL" class="filter-chip px-3.5 py-1.5 rounded-xl text-xs font-black bg-[#FFC107] text-black">الكل</button>
+            <button onclick="setReportFilter('MDW')" data-filter="MDW" class="filter-chip px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-[#0A0A0C] text-zinc-400 border border-[#24242B]">كل MDW</button>
+            <button onclick="setReportFilter('AB')" data-filter="AB" class="filter-chip px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-[#0A0A0C] text-zinc-400 border border-[#24242B]">كل AB</button>
+            <button onclick="setReportFilter('Copper Rod')" data-filter="Copper Rod" class="filter-chip px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-[#0A0A0C] text-zinc-400 border border-[#24242B]">كل Copper Rod</button>
+          </div>
+
+          <!-- Sort & Export Excel Buttons -->
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button id="btn-sort-lot" onclick="toggleSortByLot()" class="py-2.5 px-3 rounded-xl text-xs font-extrabold border border-[#24242B] bg-[#0A0A0C] text-zinc-300 hover:border-zinc-600 flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-arrow-up-a-z"></i>
+              <span id="sort-lot-label">ترتيب (Sort Lot)</span>
+            </button>
+
+            <button onclick="exportToExcel()" class="py-2.5 px-3 rounded-xl bg-[#00E676] hover:bg-emerald-400 text-black text-xs font-black flex items-center justify-center gap-1.5 shadow-md shadow-[#00E676]/15 transition">
+              <i class="fa-solid fa-file-excel"></i>
+              <span>تصدير Excel</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Summary Line -->
+        <div class="flex items-center justify-between px-1 text-xs text-zinc-400">
+          <span id="report-count-text">عدد السجلات: 0</span>
+          <span>إجمالي الوزن: <strong id="report-weight-text" class="text-[#FFC107] font-mono">0.00 كجم</strong></span>
+        </div>
+
+        <!-- Records List View -->
+        <div id="reports-list-container" class="space-y-2.5"></div>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- TAB 3: YARD MAP SCREEN (اليارد)                                     -->
+      <!-- =================================================================== -->
+      <div id="tab-yard" class="hidden space-y-5">
+        <div class="bg-[#141418] border border-[#24242B] rounded-3xl p-4 space-y-3">
+          <div>
+            <h3 class="font-black text-lg text-white flex items-center gap-2">
+              <i class="fa-solid fa-border-all text-[#FFC107]"></i>
+              <span>خريطة اليارد التفاعلية (Yard Map)</span>
+            </h3>
+            <p class="text-xs text-zinc-400 mt-0.5">
+              اضغط على أي موقع لعرض البكرات (دوائر صفراء) والأماكن الفارغة (دوائر رمادية)
+            </p>
+          </div>
+
+          <!-- Zone Switcher -->
+          <div class="grid grid-cols-4 gap-2" id="yard-zone-tabs">
+            <button onclick="setYardZone('B')" data-yzone="B" class="yzone-btn py-2.5 px-2 rounded-xl font-mono font-black text-xs border bg-[#FFC107] text-black border-[#FFC107]">B1 - B26</button>
+            <button onclick="setYardZone('C')" data-yzone="C" class="yzone-btn py-2.5 px-2 rounded-xl font-mono font-black text-xs border bg-[#0A0A0C] text-zinc-400 border-[#24242B]">C1 - C9</button>
+            <button onclick="setYardZone('A')" data-yzone="A" class="yzone-btn py-2.5 px-2 rounded-xl font-mono font-black text-xs border bg-[#0A0A0C] text-zinc-400 border-[#24242B]">A1 - A2</button>
+            <button onclick="setYardZone('D')" data-yzone="D" class="yzone-btn py-2.5 px-2 rounded-xl font-mono font-black text-xs border bg-[#0A0A0C] text-zinc-400 border-[#24242B]">D1 - D2</button>
+          </div>
+        </div>
+
+        <!-- Yard Cards Grid -->
+        <div id="yard-cards-grid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3"></div>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- TAB 4: STATS SCREEN (الإحصائيات)                                    -->
+      <!-- =================================================================== -->
+      <div id="tab-stats" class="hidden space-y-5">
+        <!-- Top KPI Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-[#141418] border border-[#24242B] rounded-2xl p-4">
+            <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
+              <span>إجمالي البكرات</span>
+              <i class="fa-solid fa-compact-disc text-[#FFC107]"></i>
+            </div>
+            <div id="stat-reels-count" class="font-mono font-black text-2xl text-white">0</div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">بكرة مسجلة (Reel)</div>
+          </div>
+
+          <div class="bg-[#141418] border border-[#24242B] rounded-2xl p-4">
+            <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
+              <span>إجمالي الوزن الكلي</span>
+              <i class="fa-solid fa-weight-scale text-[#00E676]"></i>
+            </div>
+            <div id="stat-total-weight" class="font-mono font-black text-2xl text-[#FFC107]">0.0</div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">كجم (بكر + قضبان)</div>
+          </div>
+
+          <div class="bg-[#141418] border border-[#24242B] rounded-2xl p-4">
+            <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
+              <span>حركة الوارد / الصادر</span>
+              <i class="fa-solid fa-right-left text-blue-400"></i>
+            </div>
+            <div class="font-mono font-black text-lg text-white mt-1">
+              <span id="stat-received-count" class="text-[#00E676]">0</span> وارد /
+              <span id="stat-issue-count" class="text-[#EF5350]">0</span> صادر
+            </div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">حالة السجلات</div>
+          </div>
+
+          <div class="bg-[#141418] border border-[#24242B] rounded-2xl p-4">
+            <div class="flex items-center justify-between text-zinc-400 text-xs mb-1">
+              <span>التصنيف الذكي</span>
+              <i class="fa-solid fa-folder-tree text-purple-400"></i>
+            </div>
+            <div class="font-mono font-black text-lg text-white mt-1">
+              <span id="stat-mdw-count" class="text-blue-400">0</span> MDW /
+              <span id="stat-ab-count" class="text-purple-400">0</span> AB
+            </div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">مجلدات تلقائية</div>
+          </div>
+        </div>
+
+        <!-- Visual Breakdown Charts -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Folder Distribution Bars -->
+          <div class="bg-[#141418] border border-[#24242B] rounded-3xl p-5 space-y-4">
+            <h4 class="font-extrabold text-sm text-white">توزيع السجلات حسب التصنيف (Folders)</h4>
+            <div id="stats-folder-bars" class="space-y-3"></div>
+          </div>
+
+          <!-- Zone Weight Distribution Bars -->
+          <div class="bg-[#141418] border border-[#24242B] rounded-3xl p-5 space-y-4">
+            <h4 class="font-extrabold text-sm text-white">توزيع الأوزان حسب مناطق اليارد (كجم)</h4>
+            <div id="stats-zone-bars" class="space-y-3"></div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- BOTTOM NAVIGATION BAR (4 TABS)                                        -->
+    <!-- ===================================================================== -->
+    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-[#141418]/95 backdrop-blur-lg border-t border-[#24242B] px-2 py-2">
+      <div class="max-w-lg mx-auto grid grid-cols-4 gap-1.5">
+        <button onclick="switchTab('scan')" data-tab="scan" class="nav-tab-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl bg-[#FFC107] text-black font-black shadow-lg shadow-[#FFC107]/20 transition">
+          <i class="fa-solid fa-qrcode text-lg"></i>
+          <span class="text-[11px] mt-1">المسح</span>
+        </button>
+
+        <button onclick="switchTab('reports')" data-tab="reports" class="nav-tab-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl text-zinc-400 hover:text-zinc-200 font-bold transition">
+          <i class="fa-solid fa-file-excel text-lg"></i>
+          <span class="text-[11px] mt-1">التقارير</span>
+        </button>
+
+        <button onclick="switchTab('yard')" data-tab="yard" class="nav-tab-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl text-zinc-400 hover:text-zinc-200 font-bold transition">
+          <i class="fa-solid fa-border-all text-lg"></i>
+          <span class="text-[11px] mt-1">اليارد</span>
+        </button>
+
+        <button onclick="switchTab('stats')" data-tab="stats" class="nav-tab-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl text-zinc-400 hover:text-zinc-200 font-bold transition">
+          <i class="fa-solid fa-chart-column text-lg"></i>
+          <span class="text-[11px] mt-1">الإحصائيات</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 1: SCANNED DATA CONFIRMATION & DUPLICATE CHECK                    -->
+  <!-- ======================================================================= -->
+  <div id="modal-scan-confirm" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-[#141418] border border-zinc-700 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[#24242B] pb-3">
+        <div>
+          <h3 class="font-black text-lg text-white">تأكيد بيانات البكرة</h3>
+          <p class="text-xs text-zinc-400">
+            التصنيف الذكي التلقائي: <span id="modal-folder-preview" class="text-[#FFC107] font-black">MDW</span>
+          </p>
+        </div>
+        <button onclick="closeScanConfirmModal()" class="p-2 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Red Duplicate Warning Banner -->
+      <div id="duplicate-warning-banner" class="hidden p-3.5 rounded-2xl bg-[#EF5350]/15 border-2 border-[#EF5350] text-[#EF5350] items-center gap-3 animate-pulse">
+        <i class="fa-solid fa-triangle-exclamation text-xl shrink-0"></i>
+        <div>
+          <div class="font-black text-sm">سجل مطابق موجود بالفعل</div>
+          <div class="text-[11px] opacity-90">رقم البكرة + المقاس + الوزن مسجلون مسبقاً</div>
+        </div>
+      </div>
+
+      <form onsubmit="submitScannedRecord(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-zinc-400 mb-1">رقم البكرة (Reel No) *</label>
+          <input type="text" id="input-reel-no" required dir="ltr" oninput="hideDuplicateWarning()"
+            placeholder="3 أو R-1050"
+            class="w-full px-4 py-3 rounded-xl bg-[#0A0A0C] border border-zinc-700 focus:border-[#FFC107] outline-none font-mono font-bold text-white text-right" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 mb-1">المقاس (Material Type / Size) *</label>
+            <input type="text" id="input-size" required dir="ltr" oninput="onSizeInputChange()"
+              placeholder="01010106 أو WVSS 200"
+              class="w-full px-3.5 py-3 rounded-xl bg-[#0A0A0C] border border-zinc-700 focus:border-[#FFC107] outline-none font-mono font-bold text-white text-right" />
+            <span class="text-[10px] text-zinc-500 mt-1 block">أرقام = MDW | حروف = AB</span>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 mb-1">الوزن كجم (Weight) *</label>
+            <input type="number" id="input-weight" step="0.01" min="0.01" required dir="ltr" oninput="hideDuplicateWarning()"
+              placeholder="1470"
+              class="w-full px-3.5 py-3 rounded-xl bg-[#0A0A0C] border border-zinc-700 focus:border-[#FFC107] outline-none font-mono font-black text-[#FFC107] text-right" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 mb-1">التاريخ (Date)</label>
+            <input type="text" id="input-date" dir="ltr"
+              placeholder="11/27/2026 - 00:12:56"
+              class="w-full px-3.5 py-3 rounded-xl bg-[#0A0A0C] border border-zinc-700 focus:border-[#FFC107] outline-none font-mono font-bold text-xs text-emerald-400 text-right" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-zinc-400 mb-1">رقم التشغيلة (Lot)</label>
+            <input type="text" id="input-lot" dir="ltr"
+              placeholder="2026-11-A1"
+              class="w-full px-3.5 py-3 rounded-xl bg-[#0A0A0C] border border-zinc-700 focus:border-[#FFC107] outline-none font-mono font-bold text-white text-right" />
+          </div>
+        </div>
+
+        <div class="pt-2 flex gap-3">
+          <button type="submit" id="btn-confirm-save" class="flex-1 py-3.5 rounded-2xl bg-[#00E676] hover:bg-emerald-400 text-black font-black text-sm flex items-center justify-center gap-2 transition">
+            <i class="fa-solid fa-circle-check"></i>
+            <span>حفظ في المخزون</span>
+          </button>
+          <button type="button" onclick="closeScanConfirmModal()" class="px-5 py-3.5 rounded-2xl bg-zinc-800 text-zinc-300 font-bold text-sm">
+            إلغاء
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 2: YARD LOCATION SLOTS GRID (دوائر صفراء ورمادية "فاضي")          -->
+  <!-- ======================================================================= -->
+  <div id="modal-yard-slots" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-[#141418] border border-zinc-700 rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-[#24242B] pb-3">
+        <div>
+          <h3 class="font-black text-xl text-white flex items-center gap-2">
+            <span>الموقع</span>
+            <span id="yard-modal-loc-title" class="font-mono text-[#FFC107]">B1</span>
+          </h3>
+          <p id="yard-modal-loc-subtitle" class="text-xs text-zinc-400">السعة: 12 مكان</p>
+        </div>
+        <button onclick="closeYardSlotsModal()" class="p-2 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Visual Circles Grid -->
+      <div id="yard-modal-circles-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-3 py-2"></div>
+
+      <div class="pt-2 flex gap-2">
+        <button id="yard-modal-scan-here-btn" class="flex-1 py-3 rounded-2xl bg-[#FFC107] hover:bg-[#ffca28] text-black font-black text-xs flex items-center justify-center gap-2 transition">
+          <i class="fa-solid fa-qrcode"></i>
+          <span>مسح وإضافة بكرة هنا</span>
+        </button>
+        <button onclick="closeYardSlotsModal()" class="px-4 py-3 rounded-2xl bg-zinc-800 text-zinc-300 font-bold text-xs">
+          إغلاق
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 3: SUPABASE CLOUD CONFIGURATION                                   -->
+  <!-- ======================================================================= -->
+  <div id="modal-cloud-config" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-[#141418] border border-zinc-700 rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl my-auto">
+      <div class="flex items-center justify-between border-b border-[#24242B] pb-3">
+        <div class="flex items-center gap-2.5">
+          <i class="fa-solid fa-cloud text-[#00E676] text-xl"></i>
+          <div>
+            <h3 class="font-black text-base text-white">الربط السحابي المباشر (Supabase)</h3>
+            <p class="text-[11px] text-zinc-400">مزامنة حية بين الويب وتطبيق الأندرويد على جدول yard_inventory</p>
+          </div>
+        </div>
+        <button onclick="closeCloudModal()" class="p-2 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-zinc-400 mb-1">رابط مشروع Supabase (Project URL)</label>
+          <input type="url" id="cloud-url-input" dir="ltr" value="https://avjucjzktvqtmheracy.supabase.co"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A0C] border border-zinc-700 focus:border-[#00E676] outline-none font-mono text-xs text-white" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-zinc-400 mb-1">مفتاح API القابل للنشر (sb_publishable_...)</label>
+          <input type="text" id="cloud-key-input" dir="ltr" placeholder="الصق هنا مفتاح sb_publishable_... الخاص بمشروعك"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A0C] border border-zinc-700 focus:border-[#00E676] outline-none font-mono text-xs text-white" />
+          <p class="text-[11px] text-zinc-500 mt-1">
+            انسخه من Supabase &larr; الإعدادات &larr; مفاتيح API &larr; مفتاح قابل للنشر
+          </p>
+        </div>
+      </div>
+
+      <div id="cloud-sync-actions" class="hidden p-3 rounded-2xl bg-[#0A0A0C] border border-[#24242B] flex items-center justify-between">
+        <span class="text-xs text-zinc-300">رفع السجلات المحلية غير المتزامنة للسحابة:</span>
+        <button type="button" onclick="syncLocalRecordsToCloud()" class="px-3.5 py-2 rounded-xl bg-[#FFC107] text-black font-black text-xs flex items-center gap-1.5">
+          <i class="fa-solid fa-cloud-arrow-up"></i>
+          <span>مزامنة الآن</span>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#24242B]">
+        <button type="button" onclick="disconnectCloud()" class="px-3.5 py-2.5 rounded-xl bg-[#EF5350]/15 text-[#EF5350] font-bold text-xs">
+          فصل السحابة
+        </button>
+        <button type="button" onclick="saveCloudConfig()" class="px-5 py-2.5 rounded-xl bg-[#00E676] hover:bg-emerald-400 text-black font-black text-xs flex items-center gap-1.5">
+          <i class="fa-solid fa-plug"></i>
+          <span>حفظ والاتصال بالسحابة</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- JAVASCRIPT LOGIC                                                        -->
+  <!-- ======================================================================= -->
+  <script>
+    // =========================================================================
+    // CONSTANTS & STATE
+    // =========================================================================
+    const DEFAULT_SUPABASE_URL = 'https://avjucjzktvqtmheracy.supabase.co';
+    const STORAGE_RECORDS_KEY = 'yard_web_records_v3';
+    const STORAGE_SESSION_KEY = 'yard_web_session_v3';
+    const STORAGE_CLOUD_KEY = 'yard_web_supabase_v3';
+
+    const ZONE_LOCATIONS = {
+      A: ['A1', 'A2'],
+      B: Array.from({ length: 26 }, (_, i) => `B${i + 1}`),
+      C: Array.from({ length: 9 }, (_, i) => `C${i + 1}`),
+      D: ['D1', 'D2']
+    };
+
+    function getLocationCapacity(loc) {
+      if (loc === 'C4') return 18;
+      if (loc === 'C1') return 12;
+      if (loc.startsWith('C')) return 15;
+      if (loc.startsWith('B')) return 12;
+      return 12;
+    }
+
+    function classifyFolder(size, category) {
+      if (category === 'Copper Rod') return 'Copper Rod';
+      const clean = String(size || '').trim();
+      if (/^\d+$/.test(clean)) return 'MDW';
+      return 'AB';
+    }
+
+    let appSession = {
+      operationType: 'Received',
+      category: 'Reel',
+      zone: 'B',
+      subLocation: 'B1'
+    };
+
+    let records = [];
+    let supabaseClient = null;
+    let isCloudConnected = false;
+
+    let reportFilter = 'ALL';
+    let sortByLotAsc = false;
+    let activeYardZone = 'B';
+    let html5QrCode = null;
+    let isCameraRunning = false;
+
+    // =========================================================================
+    // INITIALIZATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSavedSession();
+      loadLocalRecords();
+      initCloudConnection();
+      setupHardwareScanner();
+
+      setTimeout(() => {
+        const splash = document.getElementById('screen-splash');
+        if (!splash.classList.contains('hidden')) {
+          goToSelectionScreen();
+        }
+      }, 1600);
+    });
+
+    function loadSavedSession() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_SESSION_KEY));
+        if (saved && saved.operationType) appSession = saved;
+      } catch {}
+      renderSelectionUI();
+    }
+
+    function saveSession() {
+      localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(appSession));
+      updateHeaderAndScanBanner();
+    }
+
+    function loadLocalRecords() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_RECORDS_KEY));
+        if (Array.isArray(saved)) {
+          records = saved;
+        }
+      } catch {
+        records = [];
+      }
+      refreshAllViews();
+    }
+
+    function saveLocalRecords() {
+      localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(records));
+    }
+
+    // =========================================================================
+    // TOAST FEEDBACK
+    // =========================================================================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const borderClass =
+        type === 'success' ? 'border-[#00E676] text-[#00E676]' :
+        type === 'error'   ? 'border-[#EF5350] text-[#EF5350]' :
+                             'border-[#FFC107] text-[#FFC107]';
+      const iconClass =
+        type === 'success' ? 'fa-circle-check' :
+        type === 'error'   ? 'fa-triangle-exclamation' :
+                             'fa-circle-info';
+
+      el.className = `pointer-events-auto bg-[#141418] border-2 ${borderClass} px-4 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 transition-all duration-300`;
+      el.innerHTML = `
+        <i class="fa-solid ${iconClass} text-lg shrink-0"></i>
+        <span class="text-sm font-extrabold text-white flex-1">${message}</span>
+      `;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // SCREEN NAVIGATION & SELECTION FLOW
+    // =========================================================================
+    function goToSelectionScreen() {
+      stopCamera();
+      document.getElementById('screen-splash').classList.add('hidden');
+      document.getElementById('screen-main').classList.add('hidden');
+      const sel = document.getElementById('screen-selection');
+      sel.classList.remove('hidden');
+      sel.classList.add('flex');
+      renderSelectionUI();
+    }
+
+    function enterMainApp() {
+      saveSession();
+      document.getElementById('screen-splash').classList.add('hidden');
+      document.getElementById('screen-selection').classList.add('hidden');
+      document.getElementById('screen-selection').classList.remove('flex');
+      document.getElementById('screen-main').classList.remove('hidden');
+      switchTab('scan');
+      refreshAllViews();
+    }
+
+    function openReportsDirectly() {
+      saveSession();
+      document.getElementById('screen-splash').classList.add('hidden');
+      document.getElementById('screen-selection').classList.add('hidden');
+      document.getElementById('screen-selection').classList.remove('flex');
+      document.getElementById('screen-main').classList.remove('hidden');
+      switchTab('reports');
+      refreshAllViews();
+    }
+
+    function selectOperation(op) {
+      appSession.operationType = op;
+      renderSelectionUI();
+    }
+
+    function selectCategory(cat) {
+      appSession.category = cat;
+      renderSelectionUI();
+    }
+
+    function selectZone(zone) {
+      appSession.zone = zone;
+      appSession.subLocation = ZONE_LOCATIONS[zone][0];
+      renderSelectionUI();
+    }
+
+    function selectSubLocation(sub) {
+      appSession.subLocation = sub;
+      renderSelectionUI();
+    }
+
+    function renderSelectionUI() {
+      const btnRec = document.getElementById('btn-op-received');
+      const btnIss = document.getElementById('btn-op-issue');
+
+      if (appSession.operationType === 'Received') {
+        btnRec.className = 'p-4 rounded-2xl border-2 border-[#00E676] bg-[#00E676]/10 text-white flex flex-col items-center gap-2 transition';
+        btnRec.querySelector('div').className = 'w-11 h-11 rounded-xl bg-[#00E676] text-black flex items-center justify-center text-lg';
+        btnIss.className = 'p-4 rounded-2xl border-2 border-[#24242B] bg-[#0A0A0C] text-zinc-400 flex flex-col items-center gap-2 transition';
+        btnIss.querySelector('div').className = 'w-11 h-11 rounded-xl bg-zinc-800 text-zinc-400 flex items-center justify-center text-lg';
+      } else {
+        btnIss.className = 'p-4 rounded-2xl border-2 border-[#EF5350] bg-[#EF5350]/10 text-white flex flex-col items-center gap-2 transition';
+        btnIss.querySelector('div').className = 'w-11 h-11 rounded-xl bg-[#EF5350] text-white flex items-center justify-center text-lg';
+        btnRec.className = 'p-4 rounded-2xl border-2 border-[#24242B] bg-[#0A0A0C] text-zinc-400 flex flex-col items-center gap-2 transition';
+        btnRec.querySelector('div').className = 'w-11 h-11 rounded-xl bg-zinc-800 text-zinc-400 flex items-center justify-center text-lg';
+      }
+
+      const btnReel = document.getElementById('btn-cat-reel');
+      const btnRod = document.getElementById('btn-cat-rod');
+      const locBox = document.getElementById('selection-location-box');
+
+      if (appSession.category === 'Reel') {
+        btnReel.className = 'p-4 rounded-2xl border-2 border-[#FFC107] bg-[#FFC107]/10 text-white flex items-center gap-3 transition';
+        btnReel.querySelector('i').className = 'fa-solid fa-compact-disc text-2xl text-[#FFC107]';
+        btnRod.className = 'p-4 rounded-2xl border-2 border-[#24242B] bg-[#0A0A0C] text-zinc-400 flex items-center gap-3 transition';
+        btnRod.querySelector('i').className = 'fa-solid fa-layer-group text-2xl text-zinc-500';
+        locBox.classList.remove('hidden');
+      } else {
+        btnRod.className = 'p-4 rounded-2xl border-2 border-[#FFC107] bg-[#FFC107]/10 text-white flex items-center gap-3 transition';
+        btnRod.querySelector('i').className = 'fa-solid fa-layer-group text-2xl text-[#FFC107]';
+        btnReel.className = 'p-4 rounded-2xl border-2 border-[#24242B] bg-[#0A0A0C] text-zinc-400 flex items-center gap-3 transition';
+        btnReel.querySelector('i').className = 'fa-solid fa-compact-disc text-2xl text-zinc-500';
+        locBox.classList.add('hidden');
+      }
+
+      document.querySelectorAll('.zone-btn').forEach(btn => {
+        const z = btn.getAttribute('data-zone');
+        if (z === appSession.zone) {
+          btn.className = 'zone-btn py-2.5 rounded-xl font-black text-sm border bg-[#FFC107] text-black border-[#FFC107]';
+        } else {
+          btn.className = 'zone-btn py-2.5 rounded-xl font-black text-sm border bg-[#0A0A0C] text-zinc-400 border-[#24242B] hover:border-zinc-600';
+        }
+      });
+
+      const subGrid = document.getElementById('sublocations-grid');
+      const subs = ZONE_LOCATIONS[appSession.zone] || [];
+      subGrid.innerHTML = subs.map(sub => {
+        const active = sub === appSession.subLocation;
+        return `
+          <button type="button" onclick="selectSubLocation('${sub}')"
+            class="py-2 px-2 rounded-xl font-mono font-extrabold text-xs border transition ${
+              active
+                ? 'bg-[#FFC107]/20 border-[#FFC107] text-[#FFC107]'
+                : 'bg-[#0A0A0C] border-[#24242B] text-zinc-400 hover:text-white'
+            }">
+            ${sub}
+          </button>
+        `;
+      }).join('');
+
+      const cap = getLocationCapacity(appSession.subLocation);
+      document.getElementById('selection-loc-badge').textContent = `المحدد: ${appSession.subLocation} (سعة ${cap})`;
+    }
+
+    function updateHeaderAndScanBanner() {
+      const isRec = appSession.operationType === 'Received';
+      const dot = document.getElementById('header-op-dot');
+      const opText = document.getElementById('header-op-text');
+      const locText = document.getElementById('header-loc-text');
+
+      dot.className = `w-2 h-2 rounded-full ${isRec ? 'bg-[#00E676]' : 'bg-[#EF5350]'}`;
+      opText.textContent = isRec ? 'وارد (Received)' : 'صادر (Issue)';
+      locText.textContent = appSession.category === 'Reel' ? `بكر • ${appSession.subLocation}` : 'قضبان نحاس';
+
+      const bannerIcon = document.getElementById('scan-banner-icon');
+      const bannerTitle = document.getElementById('scan-banner-title');
+      bannerIcon.className = `w-11 h-11 rounded-2xl flex items-center justify-center text-lg ${
+        isRec ? 'bg-[#00E676]/15 text-[#00E676]' : 'bg-[#EF5350]/15 text-[#EF5350]'
+      }`;
+      bannerIcon.innerHTML = `<i class="fa-solid ${isRec ? 'fa-arrow-down-long' : 'fa-arrow-up-long'}"></i>`;
+      bannerTitle.textContent = `${isRec ? 'وارد (Validation)' : 'صادر (Issue)'} • ${
+        appSession.category === 'Reel' ? `بكر (موقع ${appSession.subLocation})` : 'قضبان نحاس (Copper Rod)'
+      }`;
+    }
+
+    function switchTab(tabName) {
+      ['scan', 'reports', 'yard', 'stats'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+      });
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        const t = btn.getAttribute('data-tab');
+        if (t === tabName) {
+          btn.className = 'nav-tab-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl bg-[#FFC107] text-black font-black shadow-lg shadow-[#FFC107]/20 transition';
+        } else {
+          btn.className = 'nav-tab-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl text-zinc-400 hover:text-zinc-200 font-bold transition';
+        }
+      });
+
+      if (tabName !== 'scan') stopCamera();
+      refreshAllViews();
+    }
+
+    // =========================================================================
+    // SUPABASE CLOUD SYNC (TABLE: yard_inventory)
+    // =========================================================================
+    function initCloudConnection() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_CLOUD_KEY));
+        if (saved && saved.url && saved.key && window.supabase) {
+          document.getElementById('cloud-url-input').value = saved.url;
+          document.getElementById('cloud-key-input').value = saved.key;
+          supabaseClient = window.supabase.createClient(saved.url, saved.key);
+          isCloudConnected = true;
+          updateCloudHeaderBadge(true);
+          fetchCloudRecords();
+          return;
+        }
+      } catch (e) {
+        console.error('Supabase init error:', e);
+      }
+      updateCloudHeaderBadge(false);
+    }
+
+    function updateCloudHeaderBadge(connected) {
+      const btn = document.getElementById('header-cloud-btn');
+      const icon = document.getElementById('header-cloud-icon');
+      const label = document.getElementById('header-cloud-label');
+      const syncBox = document.getElementById('cloud-sync-actions');
+
+      if (connected) {
+        btn.className = 'px-3 py-2 rounded-xl border border-[#00E676]/40 bg-[#00E676]/10 text-[#00E676] hover:opacity-90 transition flex items-center gap-1.5 text-xs font-extrabold';
+        icon.className = 'fa-solid fa-cloud';
+        label.textContent = 'متصل بالسحابة';
+        syncBox.classList.remove('hidden');
+      } else {
+        btn.className = 'px-3 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-400 hover:opacity-90 transition flex items-center gap-1.5 text-xs font-extrabold';
+        icon.className = 'fa-solid fa-cloud-arrow-up';
+        label.textContent = 'إعداد السحابة';
+        syncBox.classList.add('hidden');
+      }
+    }
+
+    function openCloudModal() {
+      const modal = document.getElementById('modal-cloud-config');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCloudModal() {
+      const modal = document.getElementById('modal-cloud-config');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function saveCloudConfig() {
+      const url = document.getElementById('cloud-url-input').value.trim();
+      const key = document.getElementById('cloud-key-input').value.trim();
+
+      if (!url || !key) {
+        showToast('يرجى إدخال رابط المشروع ومفتاح API القابل للنشر', 'error');
+        return;
+      }
+
+      try {
+        supabaseClient = window.supabase.createClient(url, key);
+        localStorage.setItem(STORAGE_CLOUD_KEY, JSON.stringify({ url, key }));
+        isCloudConnected = true;
+        updateCloudHeaderBadge(true);
+        closeCloudModal();
+        showToast('تم الاتصال بقاعدة بيانات Supabase بنجاح!', 'success');
+        await fetchCloudRecords();
+      } catch (err) {
+        showToast('تعذر الاتصال: ' + err.message, 'error');
+      }
+    }
+
+    function disconnectCloud() {
+      localStorage.removeItem(STORAGE_CLOUD_KEY);
+      supabaseClient = null;
+      isCloudConnected = false;
+      document.getElementById('cloud-key-input').value = '';
+      updateCloudHeaderBadge(false);
+      closeCloudModal();
+      showToast('تم فصل الربط السحابي (العمل محلياً)', 'info');
+    }
+
+    async function fetchCloudRecords() {
+      if (!isCloudConnected || !supabaseClient) return;
+      const spin = document.getElementById('sync-spin-icon');
+      if (spin) spin.classList.add('fa-spin');
+
+      try {
+        const { data, error } = await supabaseClient
+          .from('yard_inventory')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(1000);
+
+        if (error) throw error;
+
+        if (Array.isArray(data)) {
+          records = data.map(row => ({
+            id: row.id,
+            reelNo: row.reel_no,
+            size: row.size,
+            weight: Number(row.weight),
+            location: row.location || '-',
+            category: row.category || 'Reel',
+            status: row.status || 'Validation',
+            folder: row.folder || classifyFolder(row.size, row.category),
+            lot: row.lot || '-',
+            scannedDate: row.scanned_date || '',
+            createdAt: row.created_at,
+            synced: true
+          }));
+          saveLocalRecords();
+          refreshAllViews();
+        }
+      } catch (err) {
+        console.error('Fetch cloud error:', err);
+        showToast('تعذر تحديث البيانات من السحابة: ' + err.message, 'error');
+      } finally {
+        if (spin) setTimeout(() => spin.classList.remove('fa-spin'), 400);
+      }
+    }
+
+    async function syncLocalRecordsToCloud() {
+      if (!isCloudConnected || !supabaseClient) return;
+      const unsynced = records.filter(r => !r.synced);
+      if (unsynced.length === 0) {
+        showToast('جميع السجلات متزامنة بالفعل مع السحابة', 'info');
+        return;
+      }
+
+      try {
+        const payload = unsynced.map(r => ({
+          reel_no: r.reelNo,
+          size: r.size,
+          weight: Number(r.weight),
+          location: r.location,
+          category: r.category,
+          status: r.status,
+          folder: r.folder,
+          lot: r.lot,
+          scanned_date: r.scannedDate || null,
+          created_at: r.createdAt
+        }));
+
+        const { error } = await supabaseClient.from('yard_inventory').insert(payload);
+        if (error) throw error;
+
+        showToast(`تم رفع ${payload.length} سجل إلى Supabase بنجاح!`, 'success');
+        await fetchCloudRecords();
+      } catch (err) {
+        showToast('فشلت المزامنة: ' + err.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // SCANNER LOGIC (CAMERA + HARDWARE + SIMULATION + DUPLICATE CHECK)
+    // =========================================================================
+    function setupHardwareScanner() {
+      const hwInput = document.getElementById('hw-scanner-input');
+      hwInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && hwInput.value.trim() !== '') {
+          e.preventDefault();
+          const parsed = parseQrPayload(hwInput.value);
+          hwInput.value = '';
+          openScanConfirmModal(parsed.reelNo, parsed.size, parsed.weight, parsed.lot, parsed.dateStr);
+        }
+      });
+    }
+
+    function parseQrPayload(rawText) {
+      const raw = String(rawText || '');
+      const text = raw.trim();
+
+      try {
+        if (text.startsWith('{')) {
+          const obj = JSON.parse(text);
+          return {
+            reelNo: String(obj.reelNo || obj.reel_no || obj.reel || ''),
+            size: String(obj.size || obj.materialType || obj.material_type || ''),
+            weight: String(obj.weight || ''),
+            lot: String(obj.lot || ''),
+            dateStr: String(obj.dateStr || obj.date || '')
+          };
+        }
+      } catch {}
+
+      // Format: Material Type :01010106      Reel No:3      Weight :1470Date:11/27/2026 - 00:12:56
+      const normalized = raw.replace(/\s+/g, ' ').trim();
+      const hasLabeledFields = /Material\s*Type\s*:|Reel\s*No\s*:|Weight\s*:|Date\s*:/i.test(normalized);
+
+      if (hasLabeledFields) {
+        const materialMatch = normalized.match(/Material\s*Type\s*:\s*([^\s]+)/i);
+        const reelMatch = normalized.match(/Reel\s*No\s*:\s*([^\s]+)/i);
+        const weightMatch = normalized.match(/Weight\s*:\s*([0-9]+(?:\.[0-9]+)?)(?=\s*Date:|\s|$)/i);
+        const dateMatch = normalized.match(/Date\s*:\s*(\d{1,2}\/\d{1,2}\/\d{4}(?:\s*-\s*\d{1,2}:\d{2}(?::\d{2})?)?)/i);
+
+        return {
+          reelNo: reelMatch ? reelMatch[1].trim() : '',
+          size: materialMatch ? materialMatch[1].trim() : '',
+          weight: weightMatch ? weightMatch[1].trim() : '',
+          lot: '',
+          dateStr: dateMatch ? dateMatch[1].trim() : ''
+        };
+      }
+
+      const parts = text.split(/[|,;\/]+/).map(s => s.trim());
+      if (parts.length >= 3) {
+        return {
+          reelNo: parts[0],
+          size: parts[1],
+          weight: parts[2].replace(/[^\d.]/g, ''),
+          lot: '',
+          dateStr: parts[3] || ''
+        };
+      }
+
+      return { reelNo: text, size: '', weight: '', lot: '', dateStr: '' };
+    }
+
+    async function startCamera() {
+      if (isCameraRunning) return;
+      try {
+        html5QrCode = new Html5Qrcode('yard-qr-reader');
+        document.getElementById('camera-placeholder').classList.add('hidden');
+
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          {
+            fps: 15,
+            qrbox: (viewfinderWidth, viewfinderHeight) => {
+              const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+              const boxSize = Math.max(250, Math.min(350, Math.floor(minEdge * 0.82)));
+              return { width: boxSize, height: boxSize };
+            },
+            aspectRatio: 1.333333
+          },
+          (decodedText) => {
+            const parsed = parseQrPayload(decodedText);
+            stopCamera();
+            openScanConfirmModal(parsed.reelNo, parsed.size, parsed.weight, parsed.lot, parsed.dateStr);
+          },
+          () => {}
+        );
+
+        isCameraRunning = true;
+        document.getElementById('btn-start-cam').classList.add('hidden');
+        document.getElementById('btn-stop-cam').classList.remove('hidden');
+      } catch (err) {
+        document.getElementById('camera-placeholder').classList.remove('hidden');
+        showToast('تعذر تشغيل الكاميرا. تأكد من منح صلاحية الكاميرا للمتصفح.', 'error');
+      }
+    }
+
+    async function stopCamera() {
+      if (html5QrCode && isCameraRunning) {
+        try {
+          await html5QrCode.stop();
+          html5QrCode.clear();
+        } catch {}
+      }
+      isCameraRunning = false;
+      document.getElementById('camera-placeholder').classList.remove('hidden');
+      document.getElementById('btn-start-cam').classList.remove('hidden');
+      document.getElementById('btn-stop-cam').classList.add('hidden');
+    }
+
+    function simulateQrScan() {
+      const sampleQr = 'Material Type :01010106      Reel No:3      Weight :1470Date:11/27/2026 - 00:12:56';
+      const parsed = parseQrPayload(sampleQr);
+      openScanConfirmModal(parsed.reelNo, parsed.size, parsed.weight, parsed.lot, parsed.dateStr);
+    }
+
+    function openScanConfirmModal(reelNo, size, weight, lot = '', dateStr = '') {
+      document.getElementById('input-reel-no').value = reelNo || '';
+      document.getElementById('input-size').value = size || '';
+      document.getElementById('input-weight').value = weight || '';
+      document.getElementById('input-lot').value = lot || '';
+      document.getElementById('input-date').value = dateStr || '';
+      hideDuplicateWarning();
+      onSizeInputChange();
+
+      const modal = document.getElementById('modal-scan-confirm');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeScanConfirmModal() {
+      const modal = document.getElementById('modal-scan-confirm');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function onSizeInputChange() {
+      hideDuplicateWarning();
+      const sizeVal = document.getElementById('input-size').value;
+      const folder = classifyFolder(sizeVal, appSession.category);
+      document.getElementById('modal-folder-preview').textContent = folder;
+    }
+
+    function hideDuplicateWarning() {
+      const banner = document.getElementById('duplicate-warning-banner');
+      banner.classList.add('hidden');
+      banner.classList.remove('flex');
+    }
+
+    function showDuplicateWarning() {
+      const banner = document.getElementById('duplicate-warning-banner');
+      banner.classList.remove('hidden');
+      banner.classList.add('flex');
+    }
+
+    async function submitScannedRecord(e) {
+      e.preventDefault();
+
+      const reelNo = document.getElementById('input-reel-no').value.trim();
+      const size = document.getElementById('input-size').value.trim();
+      const weight = parseFloat(document.getElementById('input-weight').value);
+      const lot = document.getElementById('input-lot').value.trim() || '-';
+      const scannedDate = document.getElementById('input-date').value.trim();
+
+      if (!reelNo || !size || isNaN(weight) || weight <= 0) {
+        showToast('يرجى إدخال رقم البكرة والمقاس والوزن بشكل صحيح', 'error');
+        return;
+      }
+
+      const isDuplicate = records.some(r =>
+        String(r.reelNo).toLowerCase() === reelNo.toLowerCase() &&
+        String(r.size).toLowerCase() === size.toLowerCase() &&
+        Math.abs(Number(r.weight) - weight) < 0.001
+      );
+
+      if (isDuplicate) {
+        showDuplicateWarning();
+        return;
+      }
+
+      const folder = classifyFolder(size, appSession.category);
+      const location = appSession.category === 'Reel' ? appSession.subLocation : '-';
+      const status = appSession.operationType === 'Received' ? 'Validation' : 'Issue';
+      const nowIso = new Date().toISOString();
+
+      const btn = document.getElementById('btn-confirm-save');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>جاري الحفظ...</span>';
+
+      try {
+        let savedRecord = {
+          id: `local-${Date.now()}`,
+          reelNo,
+          size,
+          weight: Number(weight.toFixed(2)),
+          location,
+          category: appSession.category,
+          status,
+          folder,
+          lot,
+          scannedDate,
+          createdAt: nowIso,
+          synced: false
+        };
+
+        if (isCloudConnected && supabaseClient) {
+          const { data, error } = await supabaseClient
+            .from('yard_inventory')
+            .insert([{
+              reel_no: savedRecord.reelNo,
+              size: savedRecord.size,
+              weight: savedRecord.weight,
+              location: savedRecord.location,
+              category: savedRecord.category,
+              status: savedRecord.status,
+              folder: savedRecord.folder,
+              lot: savedRecord.lot,
+              created_at: savedRecord.createdAt
+            }])
+            .select()
+            .single();
+
+          if (error) throw error;
+          if (data) savedRecord.id = data.id;
+          savedRecord.synced = true;
+          showToast(`تم الحفظ في السحابة (${reelNo}) - مجلد ${folder}`, 'success');
+        } else {
+          showToast(`تم الحفظ محلياً (${reelNo}) - مجلد ${folder}`, 'success');
+        }
+
+        records.unshift(savedRecord);
+        saveLocalRecords();
+        closeScanConfirmModal();
+        refreshAllViews();
+      } catch (err) {
+        showToast('حدث خطأ أثناء الحفظ: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-circle-check"></i> <span>حفظ في المخزون</span>';
+      }
+    }
+
+    async function deleteRecord(id) {
+      try {
+        if (isCloudConnected && supabaseClient && !String(id).startsWith('local-')) {
+          const { error } = await supabaseClient.from('yard_inventory').delete().eq('id', id);
+          if (error) throw error;
+        }
+        records = records.filter(r => String(r.id) !== String(id));
+        saveLocalRecords();
+        refreshAllViews();
+        showToast('تم حذف السجل', 'info');
+      } catch (err) {
+        showToast('تعذر الحذف: ' + err.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // RENDER RECENT SCANS, REPORTS, YARD MAP & STATS
+    // =========================================================================
+    function refreshAllViews() {
+      updateHeaderAndScanBanner();
+      renderRecentScans();
+      renderReports();
+      renderYardMap();
+      renderStats();
+    }
+
+    function renderRecentScans() {
+      const container = document.getElementById('recent-scans-list');
+      const recent = records.slice(0, 5);
+      if (recent.length === 0) {
+        container.innerHTML = `<p class="text-xs text-zinc-500 text-center py-4">لا توجد عمليات مسجلة بعد. ابدأ بمسح أول بكرة!</p>`;
+        return;
+      }
+
+      container.innerHTML = recent.map(r => `
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-[#0A0A0C] border border-[#24242B] text-xs">
+          <div class="flex items-center gap-3">
+            <span class="px-2 py-0.5 rounded-md font-extrabold text-[10px] ${
+              r.folder === 'MDW' ? 'bg-blue-500/20 text-blue-400' :
+              r.folder === 'AB' ? 'bg-purple-500/20 text-purple-400' :
+              'bg-amber-500/20 text-[#FFC107]'
+            }">${r.folder}</span>
+            <div>
+              <div class="font-mono font-black text-white">${escapeHtml(r.reelNo)}</div>
+              <div class="text-zinc-400">${escapeHtml(r.size)} • Lot: <span class="font-mono">${escapeHtml(r.lot)}</span></div>
+              ${r.scannedDate ? `<div class="text-[10px] font-mono text-emerald-400 mt-0.5">${escapeHtml(r.scannedDate)}</div>` : ''}
+            </div>
+          </div>
+          <div class="text-left">
+            <div class="font-mono font-black text-[#FFC107]">${Number(r.weight).toFixed(2)} كجم</div>
+            <div class="text-[10px] font-extrabold ${r.status === 'Validation' ? 'text-[#00E676]' : 'text-[#EF5350]'}">
+              ${r.status} ${r.location !== '-' ? `(${r.location})` : ''}
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // --- Reports ---
+    function setReportFilter(f) {
+      reportFilter = f;
+      document.querySelectorAll('.filter-chip').forEach(btn => {
+        if (btn.getAttribute('data-filter') === f) {
+          btn.className = 'filter-chip px-3.5 py-1.5 rounded-xl text-xs font-black bg-[#FFC107] text-black';
+        } else {
+          btn.className = 'filter-chip px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-[#0A0A0C] text-zinc-400 border border-[#24242B]';
+        }
+      });
+      renderReports();
+    }
+
+    function toggleSortByLot() {
+      sortByLotAsc = !sortByLotAsc;
+      const btn = document.getElementById('btn-sort-lot');
+      const lbl = document.getElementById('sort-lot-label');
+      if (sortByLotAsc) {
+        btn.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border border-[#FFC107] bg-[#FFC107]/15 text-[#FFC107] flex items-center justify-center gap-1.5 transition';
+        lbl.textContent = 'مرتب حسب Lot (تصاعدي)';
+      } else {
+        btn.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border border-[#24242B] bg-[#0A0A0C] text-zinc-300 flex items-center justify-center gap-1.5 transition';
+        lbl.textContent = 'ترتيب (Sort Lot)';
+      }
+      renderReports();
+    }
+
+    function getFilteredReports() {
+      const q = (document.getElementById('report-search')?.value || '').trim().toLowerCase();
+      let list = records.filter(r => {
+        const matchFolder = reportFilter === 'ALL' || r.folder === reportFilter;
+        const matchSearch = !q ||
+          String(r.reelNo).toLowerCase().includes(q) ||
+          String(r.size).toLowerCase().includes(q) ||
+          String(r.lot).toLowerCase().includes(q) ||
+          String(r.location).toLowerCase().includes(q) ||
+          String(r.scannedDate || '').toLowerCase().includes(q);
+        return matchFolder && matchSearch;
+      });
+
+      if (sortByLotAsc) {
+        list = [...list].sort((a, b) =>
+          String(a.lot).localeCompare(String(b.lot), undefined, { numeric: true, sensitivity: 'base' })
+        );
+      }
+      return list;
+    }
+
+    function renderReports() {
+      const list = getFilteredReports();
+      const container = document.getElementById('reports-list-container');
+      const totalWt = list.reduce((s, r) => s + Number(r.weight || 0), 0);
+
+      document.getElementById('report-count-text').textContent = `عدد السجلات: ${list.length}`;
+      document.getElementById('report-weight-text').textContent = `${totalWt.toFixed(2)} كجم`;
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="bg-[#141418] border border-[#24242B] rounded-3xl p-10 text-center space-y-2">
+            <i class="fa-solid fa-box-open text-3xl text-zinc-600"></i>
+            <p class="text-sm font-bold text-zinc-300">لا توجد سجلات مطابقة</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(r => `
+        <div class="bg-[#141418] border border-[#24242B] hover:border-zinc-700 rounded-2xl p-4 flex items-center justify-between gap-3 transition">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono font-black text-base text-white">${escapeHtml(r.reelNo)}</span>
+              <span class="font-mono text-xs px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-200 font-bold">${escapeHtml(r.size)}</span>
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md ${
+                r.folder === 'MDW' ? 'bg-blue-500/20 text-blue-400' :
+                r.folder === 'AB' ? 'bg-purple-500/20 text-purple-400' :
+                'bg-amber-500/20 text-[#FFC107]'
+              }">${r.folder}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
+              <span>Lot: <strong class="font-mono text-zinc-200">${escapeHtml(r.lot)}</strong></span>
+              <span>•</span>
+              <span>الموقع: <strong class="font-mono text-[#FFC107]">${escapeHtml(r.location)}</strong></span>
+              ${r.scannedDate ? `<span>•</span><span class="font-mono text-emerald-400">${escapeHtml(r.scannedDate)}</span>` : ''}
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="text-left">
+              <div class="font-mono font-black text-base text-white">${Number(r.weight).toFixed(2)} <span class="text-xs text-zinc-400">كجم</span></div>
+              <span class="inline-block text-[11px] font-extrabold px-2 py-0.5 rounded-md ${
+                r.status === 'Validation' ? 'bg-[#00E676]/15 text-[#00E676]' : 'bg-[#EF5350]/15 text-[#EF5350]'
+              }">${r.status}</span>
+            </div>
+            <button onclick="deleteRecord('${r.id}')" title="حذف" class="p-2 rounded-xl text-zinc-500 hover:text-[#EF5350] hover:bg-[#EF5350]/10 transition">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // EXPORT EXCEL MATCHING EXACT TEMPLATE (5 SHEETS + FULL STYLING)
+    // =========================================================================
+    function exportToExcel() {
+      const list = getFilteredReports();
+      if (list.length === 0) {
+        showToast('لا توجد سجلات لتصديرها', 'error');
+        return;
+      }
+
+      const rodList = list.filter(r => r.category === 'Copper Rod' || r.folder === 'Copper Rod');
+      const abList  = list.filter(r => r.category !== 'Copper Rod' && r.folder === 'AB');
+      const mdwList = list.filter(r => r.category !== 'Copper Rod' && r.folder === 'MDW');
+
+      const wb = XLSX.utils.book_new();
+
+      XLSX.utils.book_append_sheet(wb, buildStyledInventorySheet(list), 'الكل');
+      XLSX.utils.book_append_sheet(wb, buildStyledInventorySheet(rodList), 'Copper Rod');
+      XLSX.utils.book_append_sheet(wb, buildStyledInventorySheet(abList), 'After Bunching');
+      XLSX.utils.book_append_sheet(wb, buildStyledInventorySheet(mdwList), 'M D W');
+      XLSX.utils.book_append_sheet(wb, buildSummarySheet(list, rodList, abList, mdwList), 'ملخص');
+
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const filterName = reportFilter === 'ALL' ? 'الكل' : reportFilter;
+
+      XLSX.writeFile(wb, `تقرير_جرد_${filterName}_${stamp}.xlsx`);
+      showToast('تم تصدير تقرير Excel المنسق (5 أوراق) بنجاح!', 'success');
+    }
+
+    function buildStyledInventorySheet(items) {
+      const thinBorder = {
+        top:    { style: 'thin', color: { rgb: 'D9D9D9' } },
+        bottom: { style: 'thin', color: { rgb: 'D9D9D9' } },
+        left:   { style: 'thin', color: { rgb: 'D9D9D9' } },
+        right:  { style: 'thin', color: { rgb: 'D9D9D9' } }
+      };
+
+      const headerStyle = {
+        fill: { fgColor: { rgb: 'BFBFBF' } },
+        font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: '000000' } },
+        alignment: { horizontal: 'center', vertical: 'center' },
+        border: thinBorder
+      };
+
+      const headers = ['Column1', 'Column2', 'Weight', 'Location', 'Status', 'Lot', 'م', 'شيك'];
+      const aoa = [
+        headers.map(h => ({ v: h, t: 's', s: headerStyle }))
+      ];
+
+      const keyCounts = {};
+      items.forEach(r => {
+        const k = `${String(r.size).trim()}|${String(r.reelNo).trim()}|${Number(r.weight).toFixed(2)}`;
+        keyCounts[k] = (keyCounts[k] || 0) + 1;
+      });
+
+      let totalWeight = 0;
+
+      items.forEach(r => {
+        const wt = Number(r.weight || 0);
+        totalWeight += wt;
+
+        const k = `${String(r.size).trim()}|${String(r.reelNo).trim()}|${wt.toFixed(2)}`;
+        const isDup = keyCounts[k] > 1;
+
+        const baseCellStyle = {
+          fill: isDup ? { fgColor: { rgb: 'FFCDD2' } } : undefined,
+          font: { name: 'Calibri', sz: 11, bold: false, color: { rgb: '000000' } },
+          alignment: { horizontal: 'center', vertical: 'center' },
+          border: thinBorder
+        };
+
+        const locStyle = {
+          fill: { fgColor: { rgb: 'C00000' } },
+          font: { name: 'Calibri', sz: 11, bold: false, color: { rgb: 'FFFFFF' } },
+          alignment: { horizontal: 'center', vertical: 'center' },
+          border: thinBorder
+        };
+
+        const isVal = r.status === 'Validation';
+        const statusStyle = {
+          fill: { fgColor: { rgb: isVal ? '00B050' : 'EF5350' } },
+          font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: 'FFFFFF' } },
+          alignment: { horizontal: 'center', vertical: 'center' },
+          border: thinBorder
+        };
+
+        const lotVal = (!r.lot || r.lot === '-') ? '' : String(r.lot);
+
+        aoa.push([
+          { v: String(r.size || ''),      t: 's', s: baseCellStyle },
+          { v: String(r.reelNo || ''),    t: 's', s: baseCellStyle },
+          { v: wt,                        t: 'n', s: baseCellStyle },
+          { v: String(r.location || '-'), t: 's', s: locStyle },
+          { v: String(r.status || ''),    t: 's', s: statusStyle },
+          { v: lotVal,                    t: 's', s: { ...baseCellStyle, fill: undefined } },
+          { v: 1,                         t: 'n', s: { ...baseCellStyle, fill: undefined } },
+          { v: '☐',                       t: 's', s: { ...baseCellStyle, fill: undefined } }
+        ]);
+      });
+
+      aoa.push(['', '', '', '', '', '', '', '']);
+
+      const totalStyle = {
+        fill: { fgColor: { rgb: '66BB6A' } },
+        font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: 'FFFFFF' } },
+        alignment: { horizontal: 'center', vertical: 'center' },
+        border: thinBorder
+      };
+
+      aoa.push([
+        { v: 'الإجمالي',                                      t: 's', s: totalStyle },
+        { v: `عدد البكرات: ${items.length}`,                  t: 's', s: totalStyle },
+        { v: `إجمالي الوزن: ${Number(totalWeight.toFixed(2))}`, t: 's', s: totalStyle },
+        { v: '', t: 's', s: totalStyle },
+        { v: '', t: 's', s: totalStyle },
+        { v: '', t: 's', s: totalStyle },
+        { v: 0,  t: 'n', s: totalStyle },
+        { v: '', t: 's', s: totalStyle }
+      ]);
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = [
+        { wch: 16 },
+        { wch: 16 },
+        { wch: 22 },
+        { wch: 12 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 6 },
+        { wch: 8 }
+      ];
+      ws['!rows'] = [{ hpt: 24 }];
+      return ws;
+    }
+
+    function buildSummarySheet(allList, rodList, abList, mdwList) {
+      const totalWeight = allList.reduce((s, r) => s + Number(r.weight || 0), 0);
+
+      const thinBorder = {
+        top:    { style: 'thin', color: { rgb: 'CCCCCC' } },
+        bottom: { style: 'thin', color: { rgb: 'CCCCCC' } },
+        left:   { style: 'thin', color: { rgb: 'CCCCCC' } },
+        right:  { style: 'thin', color: { rgb: 'CCCCCC' } }
+      };
+
+      const titleStyle = {
+        fill: { fgColor: { rgb: '2E7D32' } },
+        font: { name: 'Calibri', sz: 13, bold: true, color: { rgb: 'FFFFFF' } },
+        alignment: { horizontal: 'center', vertical: 'center' },
+        border: thinBorder
+      };
+
+      const makeRow = (label, val, bgHex) => {
+        const st = {
+          fill: { fgColor: { rgb: bgHex } },
+          font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: '000000' } },
+          alignment: { horizontal: 'center', vertical: 'center' },
+          border: thinBorder
+        };
+        return [
+          '',
+          { v: label, t: 's', s: st },
+          { v: val,   t: 'n', s: st }
+        ];
+      };
+
+      const aoa = [
+        ['', { v: 'ملخص التقرير', t: 's', s: titleStyle }, { v: '', t: 's', s: titleStyle }],
+        ['', '', ''],
+        makeRow('إجمالي البكرات',            allList.length,                  'E8F5E9'),
+        makeRow('إجمالي الوزن (Kg)',         Number(totalWeight.toFixed(2)),  'E8F5E9'),
+        makeRow('عدد سجلات Copper Rod',      rodList.length,                  'FFE0B2'),
+        makeRow('عدد سجلات After Bunching',  abList.length,                   'E1BEE7'),
+        makeRow('عدد سجلات Multi Drawing',   mdwList.length,                  'BBDEFB'),
+        makeRow('عدد سجلات QR',              allList.length,                  'A5D6A7')
+      ];
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!merges'] = [{ s: { r: 0, c: 1 }, e: { r: 0, c: 2 } }];
+      ws['!cols'] = [{ wch: 4 }, { wch: 28 }, { wch: 18 }];
+      ws['!rows'] = [{ hpt: 28 }];
+      return ws;
+    }
+
+    // --- Yard Map ---
+    function setYardZone(zone) {
+      activeYardZone = zone;
+      document.querySelectorAll('.yzone-btn').forEach(btn => {
+        if (btn.getAttribute('data-yzone') === zone) {
+          btn.className = 'yzone-btn py-2.5 px-2 rounded-xl font-mono font-black text-xs border bg-[#FFC107] text-black border-[#FFC107]';
+        } else {
+          btn.className = 'yzone-btn py-2.5 px-2 rounded-xl font-mono font-black text-xs border bg-[#0A0A0C] text-zinc-400 border-[#24242B]';
+        }
+      });
+      renderYardMap();
+    }
+
+    function renderYardMap() {
+      const grid = document.getElementById('yard-cards-grid');
+      const locs = ZONE_LOCATIONS[activeYardZone] || [];
+
+      grid.innerHTML = locs.map(loc => {
+        const occupied = records.filter(r => r.category === 'Reel' && r.status === 'Validation' && r.location === loc);
+        const cap = getLocationCapacity(loc);
+        const count = occupied.length;
+        const pct = Math.min(100, Math.round((count / cap) * 100));
+
+        return `
+          <button onclick="openYardSlotsModal('${loc}')" class="p-4 rounded-2xl border text-right transition-all flex flex-col justify-between gap-3 hover:scale-[1.02] ${
+            count > 0 ? 'bg-[#141418] border-[#FFC107]/60' : 'bg-[#141418] border-[#24242B] hover:border-zinc-700'
+          }">
+            <div class="flex items-center justify-between w-full">
+              <span class="font-mono font-black text-lg text-white">${loc}</span>
+              <span class="text-xs font-mono font-black px-2 py-0.5 rounded-lg ${
+                count > 0 ? 'bg-[#FFC107] text-black' : 'bg-zinc-800 text-zinc-400'
+              }">${count}/${cap}</span>
+            </div>
+            <div class="w-full space-y-1">
+              <div class="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                <div class="h-full bg-[#FFC107] rounded-full" style="width: ${pct}%"></div>
+              </div>
+              <div class="flex justify-between text-[10px] text-zinc-400">
+                <span>${count} بكرة</span>
+                <span>${Math.max(0, cap - count)} فاضي</span>
+              </div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function openYardSlotsModal(loc) {
+      const cap = getLocationCapacity(loc);
+      const occupied = records.filter(r => r.category === 'Reel' && r.status === 'Validation' && r.location === loc);
+
+      document.getElementById('yard-modal-loc-title').textContent = loc;
+      document.getElementById('yard-modal-loc-subtitle').textContent =
+        `السعة الإجمالية: ${cap} مكان • المشغول: ${occupied.length} • الفارغ: ${Math.max(0, cap - occupied.length)}`;
+
+      const circlesGrid = document.getElementById('yard-modal-circles-grid');
+      const slotsHtml = [];
+
+      for (let i = 0; i < cap; i++) {
+        const reel = occupied[i];
+        if (reel) {
+          slotsHtml.push(`
+            <div class="aspect-square rounded-full bg-[#FFC107] text-black flex flex-col items-center justify-center p-2 text-center shadow-lg shadow-[#FFC107]/20 border-2 border-amber-300">
+              <span class="font-mono font-black text-xs leading-tight">${escapeHtml(reel.reelNo)}</span>
+              <span class="font-mono text-[10px] font-bold opacity-85 mt-0.5">${Number(reel.weight).toFixed(1)}kg</span>
+              <span class="text-[9px] font-extrabold bg-black/15 px-1.5 rounded mt-0.5">${reel.folder}</span>
+            </div>
+          `);
+        } else {
+          slotsHtml.push(`
+            <div class="aspect-square rounded-full bg-zinc-800/90 border-2 border-dashed border-zinc-600 text-zinc-400 flex flex-col items-center justify-center p-2 text-center">
+              <span class="text-xs font-black">فاضي</span>
+              <span class="text-[9px] font-mono text-zinc-500 mt-0.5">#${i + 1}</span>
+            </div>
+          `);
+        }
+      }
+
+      circlesGrid.innerHTML = slotsHtml.join('');
+
+      document.getElementById('yard-modal-scan-here-btn').onclick = () => {
+        appSession.operationType = 'Received';
+        appSession.category = 'Reel';
+        appSession.zone = loc.charAt(0);
+        appSession.subLocation = loc;
+        saveSession();
+        closeYardSlotsModal();
+        switchTab('scan');
+        showToast(`تم تحديد الموقع ${loc} للمسح`, 'info');
+      };
+
+      const modal = document.getElementById('modal-yard-slots');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeYardSlotsModal() {
+      const modal = document.getElementById('modal-yard-slots');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // --- Stats ---
+    function renderStats() {
+      const reels = records.filter(r => r.category === 'Reel');
+      const totalWeight = records.reduce((s, r) => s + Number(r.weight || 0), 0);
+      const recCount = records.filter(r => r.status === 'Validation').length;
+      const issCount = records.filter(r => r.status === 'Issue').length;
+      const mdwCount = records.filter(r => r.folder === 'MDW').length;
+      const abCount = records.filter(r => r.folder === 'AB').length;
+      const rodCount = records.filter(r => r.folder === 'Copper Rod').length;
+
+      document.getElementById('stat-reels-count').textContent = reels.length;
+      document.getElementById('stat-total-weight').textContent = totalWeight.toFixed(1);
+      document.getElementById('stat-received-count').textContent = recCount;
+      document.getElementById('stat-issue-count').textContent = issCount;
+      document.getElementById('stat-mdw-count').textContent = mdwCount;
+      document.getElementById('stat-ab-count').textContent = abCount;
+
+      const totalRecs = Math.max(1, records.length);
+      const folderItems = [
+        { label: 'مجلد MDW (أرقام)', count: mdwCount, color: 'bg-blue-500' },
+        { label: 'مجلد AB (حروف)', count: abCount, color: 'bg-purple-500' },
+        { label: 'قضبان نحاس (Copper Rod)', count: rodCount, color: 'bg-[#FFC107]' }
+      ];
+
+      document.getElementById('stats-folder-bars').innerHTML = folderItems.map(item => {
+        const pct = Math.round((item.count / totalRecs) * 100);
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs font-bold">
+              <span class="text-zinc-300">${item.label}</span>
+              <span class="font-mono text-white">${item.count} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden">
+              <div class="h-full ${item.color} rounded-full transition-all" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const zones = ['A', 'B', 'C', 'D'].map(z => {
+        const wt = reels.filter(r => String(r.location).startsWith(z)).reduce((s, r) => s + Number(r.weight || 0), 0);
+        return { label: `منطقة ${z}`, weight: wt };
+      });
+      const maxZoneWt = Math.max(1, ...zones.map(z => z.weight));
+
+      document.getElementById('stats-zone-bars').innerHTML = zones.map(z => {
+        const pct = Math.round((z.weight / maxZoneWt) * 100);
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs font-bold">
+              <span class="text-zinc-300">${z.label}</span>
+              <span class="font-mono text-[#FFC107]">${z.weight.toFixed(1)} كجم</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden">
+              <div class="h-full bg-[#00E676] rounded-full transition-all" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        const swCode = `
+          self.addEventListener('install', e => self.skipWaiting());
+          self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+          self.addEventListener('fetch', event => {
+            event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+          });
+        `;
+        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+        navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+      });
+    }
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+  </script>
+
+</body>
+</html>
