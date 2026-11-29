@@ -326,6 +326,18 @@
           <div id="camera-box" class="relative rounded-2xl overflow-hidden bg-[#0A0A0C] border-2 border-dashed border-zinc-700 min-h-[70vh] flex flex-col items-center justify-center">
             <div id="yard-qr-reader" class="w-full"></div>
 
+            <!-- أدوات الكاميرا (فلاش / زووم) — تظهر أثناء التصوير -->
+            <div id="cam-tools" class="hidden absolute bottom-3 left-3 right-3 z-20 flex items-center gap-2 bg-black/60 backdrop-blur rounded-2xl p-2">
+              <button type="button" id="btn-torch" onclick="toggleTorch()" class="hidden w-10 h-10 shrink-0 rounded-xl bg-zinc-800 text-white flex items-center justify-center" title="الفلاش">
+                <i class="fa-solid fa-bolt"></i>
+              </button>
+              <div id="zoom-wrap" class="hidden flex-1 flex items-center gap-2 px-1">
+                <i class="fa-solid fa-magnifying-glass-minus text-zinc-400 text-xs"></i>
+                <input type="range" id="zoom-slider" class="flex-1 accent-[#FFC107]" oninput="setZoom(this.value)" />
+                <i class="fa-solid fa-magnifying-glass-plus text-zinc-400 text-xs"></i>
+              </div>
+            </div>
+
             <div id="camera-placeholder" class="p-6 text-center space-y-3">
               <div class="w-16 h-16 rounded-full bg-zinc-900 border border-zinc-800 text-[#FFC107] flex items-center justify-center mx-auto text-2xl">
                 <i class="fa-solid fa-camera"></i>
@@ -334,7 +346,14 @@
               <p class="text-xs text-zinc-500 max-w-xs mx-auto">
                 يستخرج تلقائياً (رقم البكرة | المقاس | الوزن | التاريخ) ويصنفها في مجلد MDW أو AB
               </p>
+              <!-- بديل للملصقات الباهتة: صورة كاملة الجودة من كاميرا الموبايل -->
+              <label class="inline-flex items-center gap-2 mt-2 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-extrabold text-zinc-200 cursor-pointer transition">
+                <i class="fa-solid fa-image text-[#FFC107]"></i>
+                <span>صوّر الملصق بصورة (للملصقات الباهتة)</span>
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="scanFromPhoto(this)" />
+              </label>
             </div>
+            <div id="yard-qr-file" class="hidden"></div>
           </div>
 
           <!-- Camera Buttons -->
@@ -1207,13 +1226,26 @@
     async function startCamera() {
       if (isCameraRunning) return;
       try {
-        html5QrCode = new Html5Qrcode('yard-qr-reader');
+        html5QrCode = new Html5Qrcode('yard-qr-reader', {
+          // QR بس = أسرع وأدق، ومحرك المتصفح الأصلي لو متاح (أقوى بكتير مع الطباعة الحرارية)
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+          verbose: false
+        });
         document.getElementById('camera-placeholder').classList.add('hidden');
 
         await html5QrCode.start(
           { facingMode: 'environment' },
           {
-            fps: 15,
+            fps: 20,
+            disableFlip: true,
+            // دقة عالية (Full HD) بدل الدقة الافتراضية الضعيفة
+            videoConstraints: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              advanced: [{ focusMode: 'continuous' }]
+            },
             qrbox: (viewfinderWidth, viewfinderHeight) => {
               const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
               const boxSize = Math.max(250, Math.floor(minEdge * 0.9));
@@ -1233,6 +1265,7 @@
         isCameraRunning = true;
         document.getElementById('btn-start-cam').classList.add('hidden');
         document.getElementById('btn-stop-cam').classList.remove('hidden');
+        setupCameraTools();
       } catch (err) {
         document.getElementById('camera-placeholder').classList.remove('hidden');
         showToast('تعذر تشغيل الكاميرا. تأكد من منح صلاحية الكاميرا للمتصفح.', 'error');
@@ -1247,9 +1280,79 @@
         } catch {}
       }
       isCameraRunning = false;
+      torchOn = false;
+      document.getElementById('cam-tools').classList.add('hidden');
       document.getElementById('camera-placeholder').classList.remove('hidden');
       document.getElementById('btn-start-cam').classList.remove('hidden');
       document.getElementById('btn-stop-cam').classList.add('hidden');
+    }
+
+    // ===================== أدوات الكاميرا: فلاش + زووم + فوكس =====================
+    let torchOn = false;
+
+    function setupCameraTools() {
+      let caps = {};
+      try { caps = html5QrCode.getRunningTrackCapabilities() || {}; } catch {}
+
+      // فوكس مستمر لو الموبايل بيدعمه
+      if (caps.focusMode && caps.focusMode.includes('continuous')) {
+        html5QrCode.applyVideoConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+      }
+
+      const torchBtn = document.getElementById('btn-torch');
+      const zoomWrap = document.getElementById('zoom-wrap');
+      torchBtn.classList.toggle('hidden', !caps.torch);
+      zoomWrap.classList.toggle('hidden', !caps.zoom);
+
+      if (caps.zoom) {
+        const slider = document.getElementById('zoom-slider');
+        slider.min = caps.zoom.min;
+        slider.max = Math.min(caps.zoom.max, 5);
+        slider.step = caps.zoom.step || 0.1;
+        // زووم بسيط من البداية عشان الملصق الصغير يبان أوضح من غير ما تقرب أوي
+        const startZoom = Math.min(Math.max(caps.zoom.min, 1.5), slider.max);
+        slider.value = startZoom;
+        setZoom(startZoom);
+      }
+      document.getElementById('cam-tools').classList.toggle('hidden', !caps.torch && !caps.zoom);
+    }
+
+    function setZoom(v) {
+      if (!html5QrCode || !isCameraRunning) return;
+      html5QrCode.applyVideoConstraints({ advanced: [{ zoom: Number(v) }] }).catch(() => {});
+    }
+
+    async function toggleTorch() {
+      if (!html5QrCode || !isCameraRunning) return;
+      try {
+        torchOn = !torchOn;
+        await html5QrCode.applyVideoConstraints({ advanced: [{ torch: torchOn }] });
+        const b = document.getElementById('btn-torch');
+        b.classList.toggle('bg-[#FFC107]', torchOn);
+        b.classList.toggle('text-black', torchOn);
+        b.classList.toggle('bg-zinc-800', !torchOn);
+      } catch { torchOn = false; }
+    }
+
+    // ===================== المسح من صورة (أعلى جودة ممكنة) =====================
+    async function scanFromPhoto(input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      if (isCameraRunning) await stopCamera();
+      try {
+        const fileScanner = new Html5Qrcode('yard-qr-file', {
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+          experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+          verbose: false
+        });
+        const decodedText = await fileScanner.scanFile(file, false);
+        fileScanner.clear();
+        const parsed = parseQrPayload(decodedText);
+        openScanConfirmModal(parsed.reelNo, parsed.size, parsed.weight, parsed.lot, parsed.dateStr);
+      } catch {
+        showToast('لم يتم التعرف على الكود. قرّب أكثر وتأكد إن الملصق واضح ومفيش لمعة.', 'error');
+      }
     }
 
     function simulateQrScan() {
